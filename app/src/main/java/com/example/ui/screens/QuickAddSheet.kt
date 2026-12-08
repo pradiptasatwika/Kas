@@ -1,0 +1,868 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.data.local.BookEntity
+import com.example.data.local.CategoryEntity
+import com.example.data.local.FlowType
+import com.example.data.local.TransactionEntity
+import com.example.ui.components.CategoryVisuals
+import com.example.ui.theme.LocalFlowColors
+import com.example.ui.theme.MoneyDisplayStyle
+import com.example.util.DateUtils
+import com.example.util.FormatUtils
+import kotlinx.coroutines.launch
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun QuickAddTransactionSheet(
+    activeBooks: List<BookEntity>,
+    initialBookId: Long,
+    inCategories: List<CategoryEntity>,
+    outCategories: List<CategoryEntity>,
+    editingTransaction: TransactionEntity? = null,
+    onImportReceipt: suspend (Uri) -> String?,
+    onAddCategory: suspend (name: String, flowType: String, icon: String, color: String, monthlyBudget: Long?) -> Long?,
+    onUpdateCategory: (CategoryEntity) -> Unit,
+    onDeleteCategory: (CategoryEntity) -> Unit,
+    onSave: (
+        existingId: Long?,
+        bookId: Long,
+        categoryId: Long,
+        flowType: String,
+        amount: Long,
+        txDate: String,
+        note: String,
+        attachmentPath: String?,
+        previousAttachmentPath: String?
+    ) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    var flowType by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.flowType ?: FlowType.OUT)
+    }
+    var amount by remember(editingTransaction) {
+        mutableLongStateOf(editingTransaction?.amount ?: 0L)
+    }
+    var selectedBookId by remember(editingTransaction, initialBookId) {
+        mutableLongStateOf(editingTransaction?.bookId ?: initialBookId)
+    }
+    val visibleCategories = if (flowType == FlowType.IN) inCategories else outCategories
+    var selectedCategoryId by remember(editingTransaction) {
+        mutableLongStateOf(editingTransaction?.categoryId ?: visibleCategories.firstOrNull()?.id ?: 0L)
+    }
+    var txDate by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.txDate ?: DateUtils.todayIso())
+    }
+    var note by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.note ?: "")
+    }
+    var attachmentPath by remember(editingTransaction) {
+        mutableStateOf(editingTransaction?.attachmentPath)
+    }
+    var isImportingReceipt by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showBookMenu by remember { mutableStateOf(false) }
+    var isEditingCategories by remember { mutableStateOf(false) }
+    var showAddCategoryDialog by remember { mutableStateOf(false) }
+    var editingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var deletingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+
+    LaunchedEffect(flowType, visibleCategories) {
+        if (visibleCategories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = visibleCategories.firstOrNull()?.id ?: 0L
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isImportingReceipt = true
+                val savedPath = onImportReceipt(uri)
+                if (savedPath != null) {
+                    attachmentPath = savedPath
+                }
+                isImportingReceipt = false
+            }
+        }
+    }
+
+    val isIn = flowType == FlowType.IN
+    val accentColor by animateColorAsState(
+        targetValue = if (isIn) flowColors.inflow else flowColors.outflow,
+        label = "quickAddAccent"
+    )
+    val selectedBook = activeBooks.firstOrNull { it.id == selectedBookId } ?: activeBooks.firstOrNull()
+    val currency = selectedBook?.currency ?: "IDR"
+
+    val quickAmounts = listOf(
+        10_000L to "+10rb",
+        25_000L to "+25rb",
+        50_000L to "+50rb",
+        100_000L to "+100rb",
+        500_000L to "+500rb"
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (editingTransaction != null) "Ubah Transaksi" else "Catat Cepat",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Step 1: IN / OUT toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FlowTogglePill(
+                    label = "Uang Keluar (OUT)",
+                    icon = Icons.Rounded.ArrowUpward,
+                    selected = !isIn,
+                    activeColor = flowColors.outflow,
+                    onClick = { flowType = FlowType.OUT },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("toggle_flow_out")
+                )
+                FlowTogglePill(
+                    label = "Uang Masuk (IN)",
+                    icon = Icons.Rounded.ArrowDownward,
+                    selected = isIn,
+                    activeColor = flowColors.inflow,
+                    onClick = { flowType = FlowType.IN },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("toggle_flow_in")
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Step 2: Integer Amount Input + Quick Shortcuts
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = accentColor.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Nominal (${FormatUtils.currencySymbol(currency)} bilangan bulat)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = flowColors.subtleText
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = if (amount == 0L) "" else FormatUtils.formatPlainInteger(amount),
+                        onValueChange = { input ->
+                            amount = FormatUtils.parseIntegerDigits(input)
+                        },
+                        placeholder = {
+                            Text(
+                                text = "0",
+                                style = MoneyDisplayStyle,
+                                color = flowColors.subtleText.copy(alpha = 0.5f)
+                            )
+                        },
+                        prefix = {
+                            Text(
+                                text = "${FormatUtils.currencySymbol(currency)} ",
+                                style = MoneyDisplayStyle,
+                                color = accentColor
+                            )
+                        },
+                        textStyle = MoneyDisplayStyle.copy(color = accentColor),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_add_amount_input")
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickAmounts.forEach { (delta, label) ->
+                            Surface(
+                                onClick = { amount = (amount + delta).coerceAtMost(999_999_999_999L) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, flowColors.cardBorder),
+                                modifier = Modifier.testTag("quick_amount_$delta")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        if (amount > 0L) {
+                            Surface(
+                                onClick = { amount = 0L },
+                                shape = RoundedCornerShape(10.dp),
+                                color = flowColors.outflowContainer.copy(alpha = 0.6f)
+                            ) {
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = flowColors.outflow,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Step 3: Visual Category Picker (Editable Inline!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Pilih Kategori",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (isEditingCategories) {
+                        Text(
+                            text = "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { isEditingCategories = !isEditingCategories },
+                    shape = RoundedCornerShape(50),
+                    color = if (isEditingCategories) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    },
+                    modifier = Modifier.testTag("quick_add_toggle_edit_categories")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isEditingCategories) Icons.Rounded.Check else Icons.Rounded.Edit,
+                            contentDescription = if (isEditingCategories) "Selesai ubah kategori" else "Ubah daftar kategori",
+                            tint = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (isEditingCategories) "Selesai" else "Edit",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                visibleCategories.forEach { cat ->
+                    val isSelected = cat.id == selectedCategoryId
+                    val catColor = CategoryVisuals.parseColor(cat.color)
+                    Surface(
+                        onClick = {
+                            if (isEditingCategories) {
+                                editingCategoryTarget = cat
+                            } else {
+                                selectedCategoryId = cat.id
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isSelected && !isEditingCategories) {
+                            catColor.copy(alpha = 0.16f)
+                        } else if (isEditingCategories) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected || isEditingCategories) 1.5.dp else 1.dp,
+                            color = if (isEditingCategories) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            } else if (isSelected) {
+                                catColor
+                            } else {
+                                flowColors.cardBorder
+                            }
+                        ),
+                        modifier = Modifier.testTag("category_chip_${cat.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(catColor.copy(alpha = if (isSelected) 0.25f else 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = CategoryVisuals.iconForKey(cat.icon),
+                                    contentDescription = cat.name,
+                                    tint = catColor,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                text = cat.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected && !isEditingCategories) catColor else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (isEditingCategories || isSelected) {
+                                Spacer(Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isEditingCategories) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            else catColor.copy(alpha = 0.16f)
+                                        )
+                                        .clickable { editingCategoryTarget = cat }
+                                        .testTag("quick_edit_category_${cat.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Ubah ${cat.name}",
+                                        tint = if (isEditingCategories) MaterialTheme.colorScheme.primary else catColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Inline "+ Baru" chip to add a custom category immediately
+                Surface(
+                    onClick = { showAddCategoryDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    modifier = Modifier.testTag("quick_add_new_category_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Tambah kategori baru",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Kategori Baru",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Date, Book, and Receipt quick chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, flowColors.cardBorder),
+                    modifier = Modifier.testTag("quick_add_date_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarToday,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (txDate == DateUtils.todayIso()) "Hari Ini" else DateUtils.formatShortDate(txDate),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Box {
+                    Surface(
+                        onClick = { showBookMenu = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, flowColors.cardBorder),
+                        modifier = Modifier.testTag("quick_add_book_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = selectedBook?.name ?: "Buku Kas",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showBookMenu,
+                        onDismissRequest = { showBookMenu = false }
+                    ) {
+                        activeBooks.forEach { book ->
+                            DropdownMenuItem(
+                                text = { Text(book.name) },
+                                onClick = {
+                                    selectedBookId = book.id
+                                    showBookMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (attachmentPath != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (attachmentPath != null) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                    ),
+                    modifier = Modifier.testTag("quick_add_receipt_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = stringResource(R.string.cd_attach_receipt),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = when {
+                                isImportingReceipt -> "Menyimpan..."
+                                attachmentPath != null -> "Ganti Struk"
+                                else -> "Bukti/Struk"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            if (!attachmentPath.isNullOrBlank()) {
+                val previewFile = remember(attachmentPath) { File(attachmentPath!!) }
+                if (previewFile.exists()) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    ) {
+                        AsyncImage(
+                            model = previewFile,
+                            contentDescription = stringResource(R.string.cd_receipt_preview),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        IconButton(
+                            onClick = { attachmentPath = null },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.6f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_remove_receipt),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Optional short note
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Catatan singkat (opsional)") },
+                placeholder = { Text("Misal: Kopi susu, Gaji bulanan, Token listrik") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("quick_add_note_input")
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // Step 4: Save Button
+            Button(
+                onClick = {
+                    val catId = if (selectedCategoryId > 0L) selectedCategoryId
+                    else visibleCategories.firstOrNull()?.id ?: 0L
+                    if (amount > 0L && catId > 0L && selectedBookId > 0L) {
+                        onSave(
+                            editingTransaction?.id,
+                            selectedBookId,
+                            catId,
+                            flowType,
+                            amount,
+                            txDate,
+                            note,
+                            attachmentPath,
+                            editingTransaction?.attachmentPath
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = amount > 0L && selectedCategoryId > 0L && !isImportingReceipt,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accentColor,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(vertical = 15.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_transaction_button")
+            ) {
+                Text(
+                    text = if (editingTransaction != null) "Simpan Perubahan" else "Simpan Transaksi",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = DateUtils.isoToMillis(txDate)
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            txDate = DateUtils.millisToIso(millis)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Pilih")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Batal")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showAddCategoryDialog || editingCategoryTarget != null) {
+        val target = editingCategoryTarget
+        CategoryFormDialog(
+            initialCategory = target,
+            defaultFlowType = flowType,
+            currency = currency,
+            onDismiss = {
+                showAddCategoryDialog = false
+                editingCategoryTarget = null
+            },
+            onDelete = if (target != null) {
+                {
+                    deletingCategoryTarget = target
+                    editingCategoryTarget = null
+                }
+            } else null,
+            onConfirm = { catName, catFlow, icon, colorHex, budget ->
+                if (target != null) {
+                    onUpdateCategory(
+                        target.copy(
+                            name = catName,
+                            icon = icon,
+                            color = colorHex,
+                            monthlyBudget = if (catFlow == FlowType.OUT) budget else null
+                        )
+                    )
+                } else {
+                    scope.launch {
+                        val createdId = onAddCategory(
+                            catName,
+                            catFlow,
+                            icon,
+                            colorHex,
+                            if (catFlow == FlowType.OUT) budget else null
+                        )
+                        if (createdId != null && createdId > 0L) {
+                            selectedCategoryId = createdId
+                        }
+                    }
+                }
+                showAddCategoryDialog = false
+                editingCategoryTarget = null
+            }
+        )
+    }
+
+    if (deletingCategoryTarget != null) {
+        val cat = deletingCategoryTarget!!
+        AlertDialog(
+            onDismissRequest = { deletingCategoryTarget = null },
+            title = { Text("Hapus Kategori?") },
+            text = { Text("Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteCategory(cat)
+                        deletingCategoryTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingCategoryTarget = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FlowTogglePill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) activeColor else Color.Transparent,
+        label = "pillBg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "pillContent"
+    )
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1
+        )
+    }
+}

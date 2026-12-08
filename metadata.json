@@ -1,0 +1,6 @@
+{
+  "name": "KasFlo",
+  "description": "KasFlo — aplikasi pencatat keuangan offline-first In-Out Flow untuk memantau uang masuk, uang keluar, arus kas bersih, multi-buku kas, anggaran kategori, dan backup lokal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

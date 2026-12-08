@@ -1,0 +1,469 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.local.AppPreferences
+import com.example.data.local.InOutFlowDatabase
+import com.example.data.local.ReceiptStorage
+import com.example.data.local.TransactionEntity
+import com.example.data.repository.InOutFlowRepository
+import com.example.data.update.InAppUpdateManager
+import com.example.domain.TransactionWithDetails
+import com.example.ui.AppTab
+import com.example.ui.KasFloViewModel
+import com.example.ui.components.BookSwitcherSheet
+import com.example.ui.components.InAppUpdateSheet
+import com.example.ui.components.TransactionDetailSheet
+import com.example.ui.screens.BookFormDialog
+import com.example.ui.screens.BooksAndCategoriesScreen
+import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.KasFloSplashScreen
+import com.example.ui.screens.QuickAddTransactionSheet
+import com.example.ui.screens.SettingsDataScreen
+import com.example.ui.theme.InOutFlowTheme
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val database = InOutFlowDatabase.getInstance(applicationContext)
+        val preferences = AppPreferences(applicationContext)
+        val receiptStorage = ReceiptStorage(applicationContext)
+        val repository = InOutFlowRepository(database, preferences, receiptStorage)
+        val updateManager = InAppUpdateManager(applicationContext)
+        val factory = KasFloViewModel.Factory(repository, updateManager)
+
+        setContent {
+            val viewModel: KasFloViewModel = viewModel(factory = factory)
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            var splashTimerDone by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                if (!splashTimerDone) {
+                    delay(1250L)
+                    splashTimerDone = true
+                }
+            }
+
+            val showSplash = !splashTimerDone || uiState.isLoading
+
+            InOutFlowTheme(themeMode = uiState.themeMode) {
+                Crossfade(
+                    targetState = showSplash,
+                    animationSpec = tween(durationMillis = 420),
+                    label = "splashCrossfade"
+                ) { isSplashing ->
+                    if (isSplashing) {
+                        KasFloSplashScreen()
+                    } else {
+                        KasFloAppRoot(viewModel = viewModel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class NavDestination(
+    val tab: AppTab,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val shortLabel: String
+)
+
+private val navDestinations = listOf(
+    NavDestination(AppTab.DASHBOARD, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "Ringkasan"),
+    NavDestination(AppTab.HISTORY, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "Riwayat"),
+    NavDestination(AppTab.MANAGE, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "Buku"),
+    NavDestination(AppTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings, "Data")
+)
+
+@Composable
+private fun KasFloAppRoot(viewModel: KasFloViewModel) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+    val restoreError by viewModel.restoreError.collectAsStateWithLifecycle()
+    val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
+    val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
+    val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
+    val showUpdateSheet by viewModel.showUpdateSheet.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.resumeInstallAfterPermissionResult()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.installConfirmIntent.collect { confirmIntent ->
+            try {
+                context.startActivity(confirmIntent)
+            } catch (e: Exception) {
+                viewModel.showMessage("Gagal membuka dialog pemasangan: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
+    var manageInitialSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var inspectingTransaction by remember { mutableStateOf<TransactionWithDetails?>(null) }
+    var showBookSwitcher by remember { mutableStateOf(false) }
+    var showQuickCreateBook by remember { mutableStateOf(false) }
+
+    LaunchedEffect(snackbarMessage) {
+        val msg = snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    // Back press from secondary tabs returns to Dashboard cleanly
+    BackHandler(enabled = currentTab != AppTab.DASHBOARD) {
+        currentTab = AppTab.DASHBOARD
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useNavigationRail) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxHeight()
+                ) {
+                    Spacer(Modifier.height(16.dp))
+                    FloatingActionButton(
+                        onClick = {
+                            editingTransaction = null
+                            showQuickAdd = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.testTag("fab_add_transaction")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.cd_add_transaction)
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    navDestinations.forEach { dest ->
+                        val selected = currentTab == dest.tab
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { currentTab = dest.tab },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = dest.shortLabel
+                                )
+                            },
+                            label = { Text(dest.shortLabel) },
+                            modifier = Modifier.testTag("nav_${dest.tab.route}")
+                        )
+                    }
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (!useNavigationRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = WindowInsets.navigationBars
+                        ) {
+                            navDestinations.forEach { dest ->
+                                val selected = currentTab == dest.tab
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest.tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.shortLabel
+                                        )
+                                    },
+                                    label = { Text(dest.shortLabel) },
+                                    modifier = Modifier.testTag("nav_${dest.tab.route}")
+                                )
+                            }
+                        }
+                    }
+                },
+                floatingActionButton = {
+                    if (!useNavigationRail) {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                editingTransaction = null
+                                showQuickAdd = true
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.cd_add_transaction)
+                                )
+                            },
+                            text = { Text("Catat") },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.testTag("fab_add_transaction")
+                        )
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    if (uiState.isLoading) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 840.dp)
+                        ) {
+                            when (currentTab) {
+                                AppTab.DASHBOARD -> DashboardScreen(
+                                    uiState = uiState,
+                                    onOpenBookSwitcher = { showBookSwitcher = true },
+                                    onCycleTheme = { viewModel.cycleThemeMode() },
+                                    onSelectPeriod = { viewModel.setPeriodFilter(it) },
+                                    onShiftMonth = { viewModel.shiftSpecificMonth(it) },
+                                    onOpenAllHistory = { currentTab = AppTab.HISTORY },
+                                    onOpenBudgets = {
+                                        manageInitialSubTab = 1
+                                        currentTab = AppTab.MANAGE
+                                    },
+                                    onTransactionClick = { inspectingTransaction = it }
+                                )
+
+                                AppTab.HISTORY -> HistoryScreen(
+                                    uiState = uiState,
+                                    onOpenBookSwitcher = { showBookSwitcher = true },
+                                    onQueryChange = { viewModel.updateHistoryQuery(it) },
+                                    onFlowFilterChange = { viewModel.updateHistoryFlowFilter(it) },
+                                    onCategoryFilterChange = { viewModel.updateHistoryCategoryFilter(it) },
+                                    onPeriodScopeToggle = { viewModel.toggleHistoryPeriodScope(it) },
+                                    onTransactionClick = { inspectingTransaction = it }
+                                )
+
+                                AppTab.MANAGE -> BooksAndCategoriesScreen(
+                                    uiState = uiState,
+                                    initialSubTab = manageInitialSubTab,
+                                    onSelectBook = { viewModel.selectBook(it) },
+                                    onAddBook = { name, opening, curr -> viewModel.addBook(name, opening, curr) },
+                                    onUpdateBook = { viewModel.updateBook(it) },
+                                    onArchiveBook = { book, archived -> viewModel.setBookArchived(book, archived) },
+                                    onAddCategory = { name, flow, icon, color, budget ->
+                                        viewModel.addCategory(name, flow, icon, color, budget)
+                                    },
+                                    onUpdateCategory = { viewModel.updateCategory(it) },
+                                    onDeleteCategory = { viewModel.deleteCategory(it) }
+                                )
+
+                                AppTab.SETTINGS -> SettingsDataScreen(
+                                    uiState = uiState,
+                                    githubRepo = githubRepo,
+                                    availableRelease = availableRelease,
+                                    pendingRestore = pendingRestore,
+                                    restoreError = restoreError,
+                                    onSelectThemeMode = { viewModel.setThemeMode(it) },
+                                    onSaveGithubRepo = { viewModel.saveGithubRepo(it) },
+                                    onCheckForUpdates = { repo -> viewModel.checkForUpdates(repo) },
+                                    onExportCsv = { uri, activeOnly ->
+                                        viewModel.exportCsvToUri(context.contentResolver, uri, activeOnly)
+                                    },
+                                    onExportJson = { uri ->
+                                        viewModel.exportJsonToUri(context.contentResolver, uri)
+                                    },
+                                    onInspectBackupFile = { uri ->
+                                        viewModel.inspectBackupFromUri(context.contentResolver, uri)
+                                    },
+                                    onConfirmRestore = { viewModel.confirmRestoreBackup() },
+                                    onDismissRestoreDialog = { viewModel.dismissRestoreDialog() },
+                                    onReloadSampleData = { viewModel.reloadSampleData() },
+                                    onClearAllData = { viewModel.clearAllData() }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Quick Add / Edit Transaction Modal Sheet
+    if (showQuickAdd && uiState.activeBooks.isNotEmpty()) {
+        QuickAddTransactionSheet(
+            activeBooks = uiState.activeBooks.map { it.book },
+            initialBookId = uiState.activeBook?.id ?: uiState.activeBooks.first().book.id,
+            inCategories = uiState.inCategories,
+            outCategories = uiState.outCategories,
+            editingTransaction = editingTransaction,
+            onImportReceipt = { uri -> viewModel.importReceiptImage(uri) },
+            onAddCategory = { name, flow, icon, color, budget ->
+                viewModel.addCategoryAndReturnId(name, flow, icon, color, budget)
+            },
+            onUpdateCategory = { viewModel.updateCategory(it) },
+            onDeleteCategory = { viewModel.deleteCategory(it) },
+            onSave = { existingId, bookId, catId, flowType, amount, txDate, note, attachPath, prevAttachPath ->
+                viewModel.saveTransaction(
+                    existingId = existingId,
+                    bookId = bookId,
+                    categoryId = catId,
+                    flowType = flowType,
+                    amount = amount,
+                    txDate = txDate,
+                    note = note,
+                    attachmentPath = attachPath,
+                    previousAttachmentPath = prevAttachPath
+                )
+            },
+            onDismiss = {
+                showQuickAdd = false
+                editingTransaction = null
+            }
+        )
+    }
+
+    // Transaction Detail Sheet
+    if (inspectingTransaction != null) {
+        val currentItem = inspectingTransaction!!
+        val currency = currentItem.book?.currency ?: uiState.activeBook?.currency ?: "IDR"
+        TransactionDetailSheet(
+            item = currentItem,
+            currency = currency,
+            onDismiss = { inspectingTransaction = null },
+            onEdit = {
+                editingTransaction = currentItem.transaction
+                inspectingTransaction = null
+                showQuickAdd = true
+            },
+            onDelete = {
+                viewModel.deleteTransaction(currentItem.transaction)
+                inspectingTransaction = null
+            }
+        )
+    }
+
+    // Book Switcher Bottom Sheet
+    if (showBookSwitcher) {
+        BookSwitcherSheet(
+            books = uiState.activeBooks,
+            activeBookId = uiState.activeBook?.id,
+            onSelectBook = { viewModel.selectBook(it) },
+            onCreateNewBook = { showQuickCreateBook = true },
+            onDismiss = { showBookSwitcher = false }
+        )
+    }
+
+    // Quick Create Book Dialog from Switcher
+    if (showQuickCreateBook) {
+        BookFormDialog(
+            initialBook = null,
+            onDismiss = { showQuickCreateBook = false },
+            onConfirm = { name, opening, curr ->
+                viewModel.addBook(name, opening, curr)
+                showQuickCreateBook = false
+            }
+        )
+    }
+
+    // Animated In-App Update Modal Sheet
+    if (showUpdateSheet) {
+        InAppUpdateSheet(
+            state = updateUiState,
+            onStartDownload = { release -> viewModel.startDownloadAndInstall(release) },
+            onCancelDownload = { viewModel.cancelUpdateDownload() },
+            onRequestInstallPermission = {
+                installPermissionLauncher.launch(viewModel.createUnknownSourcesIntent())
+            },
+            onRetryCheck = { viewModel.checkForUpdates() },
+            onDismiss = { viewModel.dismissUpdateSheet() }
+        )
+    }
+}

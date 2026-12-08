@@ -1,0 +1,951 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
+import com.example.data.update.InAppUpdateManager
+import com.example.data.update.ReleaseInfo
+import com.example.ui.theme.LocalFlowColors
+import com.example.ui.theme.MoneyRowStyle
+import java.io.File
+import kotlin.math.roundToInt
+
+sealed class UpdateUiState {
+    data object Idle : UpdateUiState()
+    data object Checking : UpdateUiState()
+    data class UpToDate(val currentVersion: String, val latestVersion: String) : UpdateUiState()
+    data class Available(val release: ReleaseInfo) : UpdateUiState()
+    data class Downloading(
+        val release: ReleaseInfo,
+        val bytesDownloaded: Long,
+        val totalBytes: Long,
+        val progress: Float,
+        val speedBytesPerSec: Long
+    ) : UpdateUiState()
+    data class PermissionRequired(
+        val release: ReleaseInfo,
+        val apkFile: File
+    ) : UpdateUiState()
+    data class Installing(
+        val release: ReleaseInfo,
+        val prepareProgress: Float,
+        val awaitingUserConfirm: Boolean
+    ) : UpdateUiState()
+    data class Completed(val message: String) : UpdateUiState()
+    data class Error(val message: String, val canRetry: Boolean = true) : UpdateUiState()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InAppUpdateSheet(
+    state: UpdateUiState,
+    onStartDownload: (ReleaseInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onRequestInstallPermission: () -> Unit,
+    onRetryCheck: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isBusy = state is UpdateUiState.Downloading || state is UpdateUiState.Installing
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isBusy) onDismiss() },
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp)
+                .testTag("in_app_update_sheet"),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
+                        contentDescription = "Logo KasFlo",
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Pembaruan KasFlo",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (!isBusy) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            when (state) {
+                UpdateUiState.Idle, UpdateUiState.Checking -> {
+                    CheckingUpdateVisual()
+                }
+
+                is UpdateUiState.UpToDate -> {
+                    UpToDateVisual(
+                        currentVersion = state.currentVersion,
+                        onDismiss = onDismiss
+                    )
+                }
+
+                is UpdateUiState.Available -> {
+                    UpdateAvailableVisual(
+                        release = state.release,
+                        onStartDownload = { onStartDownload(state.release) },
+                        onLater = onDismiss
+                    )
+                }
+
+                is UpdateUiState.Downloading -> {
+                    DownloadingUpdateVisual(
+                        state = state,
+                        onCancel = onCancelDownload
+                    )
+                }
+
+                is UpdateUiState.PermissionRequired -> {
+                    PermissionRequiredVisual(
+                        release = state.release,
+                        onOpenSettings = onRequestInstallPermission,
+                        onCancel = onCancelDownload
+                    )
+                }
+
+                is UpdateUiState.Installing -> {
+                    InstallingUpdateVisual(state = state)
+                }
+
+                is UpdateUiState.Completed -> {
+                    CompletedUpdateVisual(
+                        message = state.message,
+                        onDismiss = onDismiss
+                    )
+                }
+
+                is UpdateUiState.Error -> {
+                    ErrorUpdateVisual(
+                        message = state.message,
+                        canRetry = state.canRetry,
+                        onRetry = onRetryCheck,
+                        onDismiss = onDismiss
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckingUpdateVisual() {
+    val flowColors = LocalFlowColors.current
+    val primary = MaterialTheme.colorScheme.primary
+    val transition = rememberInfiniteTransition(label = "checkingRadar")
+    val pulse by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radarPulse"
+    )
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radarAlpha"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(104.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = primary.copy(alpha = pulseAlpha),
+                    radius = (size.minDimension / 2f) * pulse,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = primary,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Memeriksa pembaruan terbaru...",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Versi terpasang saat ini: v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText
+        )
+    }
+}
+
+@Composable
+private fun UpdateAvailableVisual(
+    release: ReleaseInfo,
+    onStartDownload: () -> Unit,
+    onLater: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = flowColors.inflowContainer.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, flowColors.inflow.copy(alpha = 0.35f))
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(flowColors.inflow.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = flowColors.inflow,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = release.releaseTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}  →  v${release.versionName} • ${InAppUpdateManager.formatBytes(release.apkSizeBytes)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = flowColors.inflow,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = "Apa yang Baru",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 80.dp, max = 210.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, flowColors.cardBorder)
+        ) {
+            Text(
+                text = release.releaseNotes,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CleaningServices,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Unduh & pasang langsung di aplikasi. File APK dihapus otomatis setelah selesai.",
+                style = MaterialTheme.typography.labelSmall,
+                color = flowColors.subtleText
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onLater,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .height(50.dp)
+            ) {
+                Text("Nanti Saja")
+            }
+            Button(
+                onClick = onStartDownload,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = flowColors.inflow,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .weight(1.3f)
+                    .height(50.dp)
+                    .testTag("start_download_update_button")
+            ) {
+                Text("Unduh & Pasang", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadingUpdateVisual(
+    state: UpdateUiState.Downloading,
+    onCancel: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val animatedProgress by animateFloatAsState(
+        targetValue = state.progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "dlProgress"
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "dlAnim")
+    val arrowBounce by infiniteTransition.animateFloat(
+        initialValue = -5f,
+        targetValue = 6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "arrowBounce"
+    )
+    val shimmer by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "dlShimmer"
+    )
+
+    val percentInt = (animatedProgress * 100f).roundToInt()
+    val trackColor = flowColors.cardBorder
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Animated circular download ring
+        Box(
+            modifier = Modifier.size(136.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val stroke = 12.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke)
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(
+                            flowColors.inflow,
+                            Color(0xFF2DD4BF),
+                            flowColors.inflow
+                        )
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = (animatedProgress * 360f).coerceAtLeast(8f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDownward,
+                    contentDescription = null,
+                    tint = flowColors.inflow,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .offset(y = arrowBounce.dp)
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "$percentInt%",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "Mengunduh KasFlo v${state.release.versionName}",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${InAppUpdateManager.formatBytes(state.bytesDownloaded)} / ${InAppUpdateManager.formatBytes(state.totalBytes)} • ${InAppUpdateManager.formatBytes(state.speedBytesPerSec)}/dtk",
+            style = MoneyRowStyle,
+            color = flowColors.subtleText
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // Linear animated bar
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+        ) {
+            val r = CornerRadius(size.height / 2f, size.height / 2f)
+            drawRoundRect(color = trackColor, size = size, cornerRadius = r)
+            val fillW = (size.width * animatedProgress).coerceAtLeast(size.height)
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(flowColors.inflow, Color(0xFF2DD4BF), flowColors.inflow),
+                    startX = size.width * (shimmer - 0.5f),
+                    endX = size.width * (shimmer + 0.7f)
+                ),
+                size = Size(fillW, size.height),
+                cornerRadius = r
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        OutlinedButton(
+            onClick = onCancel,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, flowColors.outflow.copy(alpha = 0.5f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = flowColors.outflow),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("cancel_download_update_button")
+        ) {
+            Text("Batalkan Unduhan")
+        }
+    }
+}
+
+@Composable
+private fun PermissionRequiredVisual(
+    release: ReleaseInfo,
+    onOpenSettings: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(flowColors.warningContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Security,
+                contentDescription = null,
+                tint = flowColors.warning,
+                modifier = Modifier.size(34.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Izin Pemasangan Diperlukan",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "KasFlo v${release.versionName} sudah selesai diunduh! Aktifkan izin \"Izinkan dari sumber ini\" satu kali saja agar aplikasi bisa memasang pembaruan langsung.",
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onCancel,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .height(48.dp)
+            ) {
+                Text("Batal")
+            }
+            Button(
+                onClick = onOpenSettings,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(48.dp)
+                    .testTag("open_install_permission_button")
+            ) {
+                Text("Izinkan Instalasi", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstallingUpdateVisual(
+    state: UpdateUiState.Installing
+) {
+    val flowColors = LocalFlowColors.current
+    val primary = MaterialTheme.colorScheme.primary
+    val infiniteTransition = rememberInfiniteTransition(label = "installSpin")
+    val spinAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "spinAngle"
+    )
+    val iconPulse by infiniteTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "iconPulse"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(132.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val stroke = 10.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = flowColors.cardBorder,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke)
+                )
+                rotate(degrees = spinAngle) {
+                    drawArc(
+                        color = flowColors.inflow,
+                        startAngle = 0f,
+                        sweepAngle = 110f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = primary,
+                        startAngle = 180f,
+                        sweepAngle = 80f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .scale(iconPulse)
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(flowColors.inflow.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.InstallMobile,
+                    contentDescription = null,
+                    tint = flowColors.inflow,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = if (state.awaitingUserConfirm) {
+                "Memasang KasFlo v${state.release.versionName}..."
+            } else {
+                "Menyiapkan Paket Instalasi (${(state.prepareProgress * 100f).roundToInt()}%)"
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (state.awaitingUserConfirm) {
+                "Konfirmasi pemasangan pada dialog sistem. File APK unduhan akan otomatis dihapus setelah selesai."
+            } else {
+                "Memverifikasi dan menyalin paket APK ke Android PackageInstaller..."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun CompletedUpdateVisual(
+    message: String,
+    onDismiss: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val checkScale = remember { Animatable(0.5f) }
+    LaunchedEffect(Unit) {
+        checkScale.animateTo(
+            1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .scale(checkScale.value)
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(flowColors.inflowContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = flowColors.inflow,
+                modifier = Modifier.size(40.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Pembaruan Selesai!",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = onDismiss,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Tutup")
+        }
+    }
+}
+
+@Composable
+private fun UpToDateVisual(
+    currentVersion: String,
+    onDismiss: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(66.dp)
+                .clip(CircleShape)
+                .background(flowColors.inflowContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = flowColors.inflow,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Aplikasi Sudah Paling Baru",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "KasFlo v$currentVersion adalah versi terbaru yang tersedia.",
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = onDismiss,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Mantap")
+        }
+    }
+}
+
+@Composable
+private fun ErrorUpdateVisual(
+    message: String,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(66.dp)
+                .clip(CircleShape)
+                .background(flowColors.outflowContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = flowColors.outflow,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Pembaruan Belum Berhasil",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            ) {
+                Text("Tutup")
+            }
+            if (canRetry) {
+                Button(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text("Coba Lagi")
+                }
+            }
+        }
+    }
+}

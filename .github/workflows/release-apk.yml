@@ -1,0 +1,134 @@
+name: Release KasFlo APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Nama tag rilis (contoh: v1.0). Kosongkan untuk otomatis memakai versionName dari build.gradle.kts'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Signed APK & Publish GitHub Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Determine Release Tag & Version
+        id: meta
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -n "${{ github.event.inputs.tag_name }}" ]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${VERSION_NAME}"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: ${TAG} (versionName=${VERSION_NAME})"
+
+      - name: Decode Release Keystore (if configured)
+        id: signing
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+            echo "has_release_key=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore restored from GitHub Secrets."
+          else
+            echo "has_release_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD belum diset di GitHub Secrets. Workflow akan membuild Debug APK sebagai fallback."
+          fi
+
+      - name: Run Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Build Signed Release APK
+        if: steps.signing.outputs.has_release_key == 'true'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Build Fallback Debug APK (when release keystore secret is not set)
+        if: steps.signing.outputs.has_release_key != 'true'
+        run: |
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Prepare Release Artifacts & Checksums
+        id: artifacts
+        run: |
+          mkdir -p release-artifacts
+          TAG="${{ steps.meta.outputs.tag }}"
+          if [ "${{ steps.signing.outputs.has_release_key }}" = "true" ]; then
+            RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            FINAL_NAME="KasFlo-${TAG}.apk"
+          else
+            RAW_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+            FINAL_NAME="KasFlo-${TAG}-debug.apk"
+          fi
+
+          if [ -z "${RAW_APK}" ] || [ ! -f "${RAW_APK}" ]; then
+            echo "Error: APK output tidak ditemukan!"
+            exit 1
+          fi
+
+          cp "${RAW_APK}" "release-artifacts/${FINAL_NAME}"
+          (cd release-artifacts && sha256sum "${FINAL_NAME}" > SHA256SUMS.txt)
+
+          echo "=== APK Signing Certificate Fingerprint ==="
+          keytool -printcert -jarfile "release-artifacts/${FINAL_NAME}" | grep -E "Owner:|SHA1:|SHA256:" || true
+
+          echo "apk_path=release-artifacts/${FINAL_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${FINAL_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup Keystore from Runner
+        if: always()
+        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KasFlo-${{ steps.meta.outputs.tag }}
+          path: |
+            release-artifacts/*.apk
+            release-artifacts/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: KasFlo ${{ steps.meta.outputs.tag }}
+          body_path: WHATSNEW.md
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            ${{ steps.artifacts.outputs.apk_path }}
+            release-artifacts/SHA256SUMS.txt

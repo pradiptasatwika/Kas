@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">KasFlo</string>
+    <string name="nav_dashboard">Ringkasan</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_books_categories">Buku &amp; Kategori</string>
+    <string name="nav_settings">Data</string>
+    <string name="fab_add_transaction">Catat Transaksi</string>
+    <string name="label_inflow">Uang Masuk</string>
+    <string name="label_outflow">Uang Keluar</string>
+    <string name="label_net_cashflow">Arus Kas Bersih</string>
+    <string name="label_current_balance">Saldo Saat Ini</string>
+    <string name="label_opening_balance">Saldo Awal</string>
+    <string name="label_note">Catatan</string>
+    <string name="label_receipt_attached">Bukti struk terlampir</string>
+    <string name="cd_switch_book">Ganti buku kas aktif</string>
+    <string name="cd_toggle_theme">Ubah tema tampilan</string>
+    <string name="cd_add_transaction">Tambah transaksi baru</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_attach_receipt">Lampirkan foto struk</string>
+    <string name="cd_remove_receipt">Hapus lampiran foto</string>
+    <string name="cd_receipt_preview">Pratinjau foto struk</string>
+    <string name="cd_prev_month">Bulan sebelumnya</string>
+    <string name="cd_next_month">Bulan berikutnya</string>
+    <string name="cd_close">Tutup</string>
+    <string name="cd_edit">Ubah</string>
+    <string name="cd_delete">Hapus</string>
+    <string name="cd_archive">Arsipkan</string>
+    <string name="cd_unarchive">Aktifkan kembali</string>
+</resources>

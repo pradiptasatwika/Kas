@@ -1,11 +1,95 @@
-<div align="center">
+# KasFlo — Aplikasi Pencatat Keuangan In-Out Flow (Offline-First)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**KasFlo** adalah aplikasi Android pencatat arus kas (**Uang Masuk & Uang Keluar**) yang ringan, cepat digunakan, 100% **offline-first** (SQLite lokal), dan hadir dengan tampilan visual modern (Light Mode & Dark Mode) yang nyaman dibaca dalam 3 detik.
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Fitur Utama
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **Ringkasan Cashflow 3 Detik**: Pantau **Saldo Saat Ini**, **Total Uang Masuk (IN)**, **Total Uang Keluar (OUT)**, dan **Arus Kas Bersih (Net)** secara instan dengan filter periode (*Hari Ini*, *Minggu Ini*, *Bulan Ini*, *Pilih Bulan*, atau *Rentang Tanggal*).
+- **Visualisasi Jelas**: Grafik perbandingan In vs Out, grafik batang pergerakan harian, diagram donat komposisi pengeluaran/pemasukan per kategori, dan bar progres anggaran bulanan.
+- **Catat Cepat (3–4 Ketukan)**: Input nominal bilangan bulat (bebas bug floating-point) lengkap dengan tombol nominal cepat (`+10rb` s.d. `+500rb`), pemilih kategori visual yang bisa **diedit & ditambah langsung** di layar catat cepat, tanggal transaksi, catatan singkat, serta lampiran foto struk via Android Photo Picker (tanpa izin penyimpanan).
+- **Riwayat & Pencarian Instan**: Dikelompokkan per tanggal beserta total pergerakan harian, pencarian catatan/kategori/nominal secara real-time, filter IN/OUT, filter kategori, detail struk layar penuh, serta edit/hapus dengan konfirmasi aman.
+- **Multi-Buku Kas & Anggaran Bulanan**: Kelola banyak pos terpisah (*Kas Harian*, *Tabungan*, *Project*, dll.) dengan saldo awal masing-masing, fitur arsip buku, serta batas anggaran bulanan per kategori pengeluaran.
+- **Ekspor, Backup & Restore Tervalidasi**: Ekspor laporan ke **CSV** (siap buka di Excel/Sheets), **Backup Penuh JSON**, dan **Restore JSON** dengan validasi skema & transaksi atomik agar data tidak rusak.
+- **Pipeline Update In-App (GitHub Releases)**: Cek versi terbaru langsung dari dalam aplikasi, unduh APK dengan animasi progres & kecepatan real-time, pasang via Android PackageInstaller dengan animasi instalasi, dan **hapus otomatis file APK unduhan** segera setelah pemasangan selesai atau saat aplikasi dibuka ulang.
 
-</div>
+---
+
+## Teknologi
+
+- **Kotlin** & **Jetpack Compose** (Material Design 3, adaptive Compact/Tablet layout)
+- **Room Database** (SQLite lokal + KSP) & **DataStore Preferences**
+- **Coil** untuk pratinjau lampiran foto struk lokal
+- **Android Photo Picker** & **Storage Access Framework (SAF)** (zero broad storage permissions)
+- **Android PackageInstaller** + **FileProvider** untuk pembaruan in-app berbasis GitHub Releases
+
+---
+
+## Persiapan Push ke GitHub & Auto Release APK
+
+Repository ini sudah dilengkapi GitHub Actions workflow di `.github/workflows/release-apk.yml`.
+
+### 1. Konfigurasi GitHub Secrets (Signing Key)
+
+Agar APK rilis dari GitHub Actions memiliki fingerprint signing key yang sama dengan `my-upload-key.jks` Anda:
+
+- **SHA-1**: `C4:EB:DA:FF:7D:FC:90:07:6F:71:D3:95:BB:BE:F6:60:F9:88:D1:F3`
+- **SHA-256**: `85:56:64:F7:2E:8C:F5:D5:C3:3C:5F:48:4F:51:83:4A:6A:FF:30:80:6B:F9:9F:69:DF:54:B1:7C:A0:EB:3D:B9`
+
+Encode file `my-upload-key.jks` ke Base64 di komputer lokal:
+
+```bash
+base64 -w 0 my-upload-key.jks
+```
+
+Lalu buka **GitHub Repository → Settings → Secrets and variables → Actions → New repository secret** dan tambahkan:
+
+| Secret Name | Keterangan |
+|---|---|
+| `KEYSTORE_BASE64` | Isi hasil base64 dari `my-upload-key.jks` |
+| `STORE_PASSWORD` | Password keystore |
+| `KEY_PASSWORD` | Password key alias `upload` |
+
+> **Catatan**: File `*.jks`, `*.keystore`, dan `.env` sudah masuk `.gitignore` agar tidak pernah ter-commit ke repository.
+
+### 2. Cara Trigger Auto Release APK
+
+Setiap kali ingin merilis versi baru:
+
+1. Perbarui `versionCode` dan `versionName` di `app/build.gradle.kts`.
+2. Perbarui `CHANGELOG.md` dan `WHATSNEW.md`.
+3. Commit perubahan, buat tag versi, lalu push ke GitHub:
+
+```bash
+git add .
+git commit -m "release: KasFlo v1.0"
+git tag v1.0
+git push origin main --tags
+```
+
+GitHub Actions akan otomatis:
+- Menjalankan unit test (`testDebugUnitTest`).
+- Membangun Release APK bertanda tangan (`KasFlo-v1.0.apk`) dan menghasilkan `SHA256SUMS.txt`.
+- Membuat **GitHub Release** dengan catatan rilis dari `WHATSNEW.md` serta melampirkan file `.apk`.
+
+Anda juga bisa memicu rilis secara manual melalui tab **Actions → Release KasFlo APK → Run workflow**.
+
+---
+
+## Cara Menggunakan Pembaruan In-App
+
+1. Buka tab **Data** di dalam aplikasi KasFlo.
+2. Pada kartu **Pembaruan Aplikasi (In-App)**, masukkan nama repository GitHub Anda dalam format `username/nama-repo` (misal: `pradipta/KasFlo`).
+3. Tekan **Cek Pembaruan**. Jika ada rilis baru yang melampirkan file `.apk`, aplikasi akan menampilkan catatan **Apa yang Baru**, mengunduh APK dengan animasi progres, memasangnya langsung, lalu menghapus file installer sementara secara otomatis setelah selesai.
+
+> *Catatan distribusi*: Fitur pembaruan APK langsung menggunakan izin `REQUEST_INSTALL_PACKAGES` khusus untuk distribusi mandiri lewat GitHub Releases. Jika suatu saat ingin mempublikasikan ke Google Play Store, hapus izin tersebut dan gunakan pembaruan melalui Play Store.
+
+---
+
+## Build Lokal
+
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleDebug
+```
