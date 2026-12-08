@@ -35,12 +35,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,13 +64,11 @@ import com.example.util.DateUtils
 @Composable
 fun SettingsDataScreen(
     uiState: KasFloUiState,
-    githubRepo: String,
     availableRelease: ReleaseInfo?,
     pendingRestore: BackupPayload?,
     restoreError: String?,
     onSelectThemeMode: (ThemeMode) -> Unit,
-    onSaveGithubRepo: (String) -> Unit,
-    onCheckForUpdates: (String) -> Unit,
+    onCheckForUpdates: () -> Unit,
     onExportCsv: (Uri, Boolean) -> Unit,
     onExportJson: (Uri) -> Unit,
     onInspectBackupFile: (Uri) -> Unit,
@@ -86,13 +82,6 @@ fun SettingsDataScreen(
     var csvActiveBookOnly by remember { mutableStateOf(false) }
     var showSampleConfirm by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
-    var repoInput by remember { mutableStateOf(githubRepo) }
-
-    LaunchedEffect(githubRepo) {
-        if (githubRepo != repoInput && repoInput.isBlank()) {
-            repoInput = githubRepo
-        }
-    }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -240,12 +229,12 @@ fun SettingsDataScreen(
         item {
             DashboardSectionCard(
                 title = "Pembaruan Aplikasi (In-App)",
-                subtitle = "Versi terpasang: v${BuildConfig.VERSION_NAME} • Auto-hapus APK setelah instal"
+                subtitle = "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif"
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (availableRelease != null) {
                         Surface(
-                            onClick = { onCheckForUpdates(repoInput) },
+                            onClick = onCheckForUpdates,
                             shape = RoundedCornerShape(14.dp),
                             color = flowColors.inflowContainer.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, flowColors.inflow.copy(alpha = 0.4f)),
@@ -279,44 +268,23 @@ fun SettingsDataScreen(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = repoInput,
-                        onValueChange = { repoInput = it },
-                        label = { Text("Repository GitHub (owner/repo)") },
-                        placeholder = { Text("Contoh: pradipta/KasFlo") },
-                        singleLine = true,
+                    Text(
+                        text = "Pembaruan dicek otomatis dari GitHub Releases (pradiptasatwika/Kas). File installer APK akan dihapus otomatis setelah pemasangan selesai.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = flowColors.subtleText
+                    )
+
+                    Button(
+                        onClick = onCheckForUpdates,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("github_repo_input")
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .height(48.dp)
+                            .testTag("check_update_button")
                     ) {
-                        OutlinedButton(
-                            onClick = { onSaveGithubRepo(repoInput) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(0.85f)
-                                .height(48.dp)
-                                .testTag("save_github_repo_button")
-                        ) {
-                            Text("Simpan Repo")
-                        }
-                        Button(
-                            onClick = { onCheckForUpdates(repoInput) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .height(48.dp)
-                                .testTag("check_update_button")
-                        ) {
-                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Cek Pembaruan")
-                        }
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Cek Pembaruan Sekarang")
                     }
                 }
             }

@@ -47,9 +47,10 @@ Lalu buka **GitHub Repository → Settings → Secrets and variables → Actions
 
 | Secret Name | Keterangan |
 |---|---|
-| `KEYSTORE_BASE64` | Isi hasil base64 dari `my-upload-key.jks` |
-| `STORE_PASSWORD` | Password keystore |
-| `KEY_PASSWORD` | Password key alias `upload` |
+| `SIGNING_KEY_BASE64` | Isi hasil base64 dari `my-upload-key.jks` |
+| `KEYSTORE_PASSWORD` | Password keystore |
+| `KEY_ALIAS` | Alias key di dalam keystore (otomatis disesuaikan saat build) |
+| `KEY_PASSWORD` | Password key signing |
 
 > **Catatan**: File `*.jks`, `*.keystore`, dan `.env` sudah masuk `.gitignore` agar tidak pernah ter-commit ke repository.
 
@@ -79,9 +80,9 @@ Anda juga bisa memicu rilis secara manual melalui tab **Actions → Release KasF
 
 ## Cara Menggunakan Pembaruan In-App
 
-1. Buka tab **Data** di dalam aplikasi KasFlo.
-2. Pada kartu **Pembaruan Aplikasi (In-App)**, masukkan nama repository GitHub Anda dalam format `username/nama-repo` (misal: `pradipta/KasFlo`).
-3. Tekan **Cek Pembaruan**. Jika ada rilis baru yang melampirkan file `.apk`, aplikasi akan menampilkan catatan **Apa yang Baru**, mengunduh APK dengan animasi progres, memasangnya langsung, lalu menghapus file installer sementara secara otomatis setelah selesai.
+- Aplikasi **otomatis mengecek pembaruan** setiap kali dibuka dari GitHub Releases repository `https://github.com/pradiptasatwika/Kas`.
+- Anda juga dapat mengecek secara manual kapan saja melalui tab **Data → Pembaruan Aplikasi (In-App) → Cek Pembaruan Sekarang**.
+- Jika versi terbaru dengan lampiran `.apk` terdeteksi, aplikasi langsung menampilkan catatan **Apa yang Baru**, mengunduh APK dengan animasi progres & kecepatan, memasang via Android PackageInstaller, lalu menghapus otomatis file APK unduhan setelah pemasangan selesai.
 
 > *Catatan distribusi*: Fitur pembaruan APK langsung menggunakan izin `REQUEST_INSTALL_PACKAGES` khusus untuk distribusi mandiri lewat GitHub Releases. Jika suatu saat ingin mempublikasikan ke Google Play Store, hapus izin tersebut dan gunakan pembaruan melalui Play Store.
 

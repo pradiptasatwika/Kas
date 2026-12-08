@@ -396,6 +396,9 @@ class InAppUpdateManager(private val context: Context) {
     }
 
     companion object {
+        const val DEFAULT_GITHUB_REPO = "pradiptasatwika/Kas"
+        const val DEFAULT_GITHUB_REPO_URL = "https://github.com/pradiptasatwika/Kas"
+
         private const val UPDATES_DIR_NAME = "updates"
         private const val PREFS_NAME = "kasflo_update_state"
         private const val KEY_PENDING_CLEANUP = "pending_post_install_cleanup"

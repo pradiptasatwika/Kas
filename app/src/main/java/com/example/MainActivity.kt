@@ -148,7 +148,6 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
     val restoreError by viewModel.restoreError.collectAsStateWithLifecycle()
-    val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
     val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
     val showUpdateSheet by viewModel.showUpdateSheet.collectAsStateWithLifecycle()
@@ -347,13 +346,11 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
 
                                 AppTab.SETTINGS -> SettingsDataScreen(
                                     uiState = uiState,
-                                    githubRepo = githubRepo,
                                     availableRelease = availableRelease,
                                     pendingRestore = pendingRestore,
                                     restoreError = restoreError,
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
-                                    onSaveGithubRepo = { viewModel.saveGithubRepo(it) },
-                                    onCheckForUpdates = { repo -> viewModel.checkForUpdates(repo) },
+                                    onCheckForUpdates = { viewModel.checkForUpdates() },
                                     onExportCsv = { uri, activeOnly ->
                                         viewModel.exportCsvToUri(context.contentResolver, uri, activeOnly)
                                     },

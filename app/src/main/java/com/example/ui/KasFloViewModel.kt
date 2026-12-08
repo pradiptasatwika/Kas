@@ -146,13 +146,15 @@ class KasFloViewModel(
                 showMessage(cleanedNotice)
             }
 
-            // Silent background update check if GitHub repo is already configured
-            val savedRepo = repository.githubRepo.first()
-            if (savedRepo.isNotBlank()) {
-                val res = updateManager.checkLatestRelease(savedRepo, BuildConfig.VERSION_NAME)
-                if (res is UpdateCheckResult.UpdateAvailable) {
-                    _availableRelease.value = res.release
-                }
+            // Auto-check GitHub Releases on launch using hardcoded pradiptasatwika/Kas repository
+            val res = updateManager.checkLatestRelease(
+                InAppUpdateManager.DEFAULT_GITHUB_REPO,
+                BuildConfig.VERSION_NAME
+            )
+            if (res is UpdateCheckResult.UpdateAvailable) {
+                _availableRelease.value = res.release
+                _updateUiState.value = UpdateUiState.Available(res.release)
+                _showUpdateSheet.value = true
             }
         }
 
@@ -646,19 +648,17 @@ class KasFloViewModel(
         }
     }
 
-    fun checkForUpdates(repoOverride: String? = null) {
+    fun checkForUpdates() {
         viewModelScope.launch {
-            val targetRepo = (repoOverride ?: repository.githubRepo.first()).trim()
-            if (repoOverride != null && repoOverride.isNotBlank()) {
-                val normalized = InAppUpdateManager.normalizeRepoSlug(repoOverride)
-                if (normalized.isNotEmpty()) {
-                    repository.setGithubRepo(normalized)
-                }
-            }
             _showUpdateSheet.value = true
             _updateUiState.value = UpdateUiState.Checking
 
-            when (val res = updateManager.checkLatestRelease(targetRepo, BuildConfig.VERSION_NAME)) {
+            when (
+                val res = updateManager.checkLatestRelease(
+                    InAppUpdateManager.DEFAULT_GITHUB_REPO,
+                    BuildConfig.VERSION_NAME
+                )
+            ) {
                 is UpdateCheckResult.UpdateAvailable -> {
                     _availableRelease.value = res.release
                     _updateUiState.value = UpdateUiState.Available(res.release)
@@ -669,7 +669,7 @@ class KasFloViewModel(
                 }
                 UpdateCheckResult.RepoNotConfigured -> {
                     _updateUiState.value = UpdateUiState.Error(
-                        message = "Masukkan nama repository GitHub Anda terlebih dahulu (format: username/nama-repo) agar KasFlo bisa mengecek GitHub Releases.",
+                        message = "Repository GitHub belum dikonfigurasi.",
                         canRetry = false
                     )
                 }

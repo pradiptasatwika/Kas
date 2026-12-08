@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+env:
+  GITHUB_REPO_URL: https://github.com/pradiptasatwika/Kas
+  GITHUB_REPO_SLUG: pradiptasatwika/Kas
+
 jobs:
   build-and-release:
     name: Build Signed APK & Publish GitHub Release
@@ -48,18 +52,34 @@ jobs:
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG} (versionName=${VERSION_NAME})"
+          echo "Resolved release tag: ${TAG} (versionName=${VERSION_NAME}) for ${GITHUB_REPO_URL}"
 
-      - name: Decode Release Keystore (if configured)
+      - name: Decode Release Keystore from Repository Secrets
         id: signing
+        env:
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS_NAME: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+          if [ -n "${SIGNING_KEY_B64}" ] && [ -n "${KEYSTORE_PASS}" ] && [ -n "${KEY_PASS}" ]; then
+            echo "${SIGNING_KEY_B64}" | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+
+            # Normalize alias in runner's temporary keystore copy to 'upload' if KEY_ALIAS differs
+            if [ -n "${KEY_ALIAS_NAME}" ] && [ "${KEY_ALIAS_NAME}" != "upload" ]; then
+              keytool -changealias \
+                -keystore "${GITHUB_WORKSPACE}/my-upload-key.jks" \
+                -storepass "${KEYSTORE_PASS}" \
+                -alias "${KEY_ALIAS_NAME}" \
+                -destalias "upload" \
+                -keypass "${KEY_PASS}"
+            fi
+
             echo "has_release_key=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore restored from GitHub Secrets."
+            echo "Release keystore restored from GitHub Secrets (SIGNING_KEY_BASE64)."
           else
             echo "has_release_key=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD belum diset di GitHub Secrets. Workflow akan membuild Debug APK sebagai fallback."
+            echo "::warning::SIGNING_KEY_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD belum lengkap. Workflow akan membuild Debug APK sebagai fallback."
           fi
 
       - name: Run Unit Tests
@@ -69,7 +89,7 @@ jobs:
         if: steps.signing.outputs.has_release_key == 'true'
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
@@ -81,7 +101,7 @@ jobs:
           fi
           ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Prepare Release Artifacts & Checksums
+      - name: Prepare Release Artifacts & Verify Fingerprint
         id: artifacts
         run: |
           mkdir -p release-artifacts
