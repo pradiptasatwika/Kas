@@ -56,20 +56,15 @@ Lalu buka **GitHub Repository → Settings → Secrets and variables → Actions
 
 ### 2. Cara Trigger Auto Release APK
 
-Setiap kali ingin merilis versi baru:
-
-1. Perbarui `versionCode` dan `versionName` di `app/build.gradle.kts`.
-2. Perbarui `CHANGELOG.md` dan `WHATSNEW.md`.
-3. Commit perubahan, buat tag versi, lalu push ke GitHub:
+Workflow berjalan **otomatis setiap kali Anda `git push` ke branch `main`/`master`** (atau saat push tag `v*`):
 
 ```bash
 git add .
 git commit -m "release: KasFlo v1.0"
-git tag v1.0
-git push origin main --tags
+git push origin main
 ```
 
-GitHub Actions akan otomatis:
+Saat ingin merilis versi baru, cukup perbarui `versionCode` & `versionName` di `app/build.gradle.kts`, update `CHANGELOG.md` & `WHATSNEW.md`, lalu `git push`. GitHub Actions akan otomatis:
 - Menjalankan unit test (`testDebugUnitTest`).
 - Membangun Release APK bertanda tangan (`KasFlo-v1.0.apk`) dan menghasilkan `SHA256SUMS.txt`.
 - Membuat **GitHub Release** dengan catatan rilis dari `WHATSNEW.md` serta melampirkan file `.apk`.
