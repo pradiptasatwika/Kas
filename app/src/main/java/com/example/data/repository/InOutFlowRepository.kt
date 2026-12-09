@@ -5,13 +5,17 @@ import androidx.room.withTransaction
 import com.example.data.backup.BackupExportManager
 import com.example.data.backup.BackupParseResult
 import com.example.data.backup.BackupPayload
+import com.example.data.local.AppFontOption
 import com.example.data.local.AppPreferences
+import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
+import com.example.data.local.FontSizeOption
 import com.example.data.local.InOutFlowDatabase
 import com.example.data.local.ReceiptStorage
 import com.example.data.local.SampleDataSeeder
 import com.example.data.local.ThemeMode
+import com.example.data.local.ThemePreset
 import com.example.data.local.TransactionEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -28,8 +32,11 @@ class InOutFlowRepository(
     val transactions: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
     val activeBookId: Flow<Long?> = preferences.activeBookId
     val themeMode: Flow<ThemeMode> = preferences.themeMode
+    val appearanceConfig: Flow<AppearanceConfig> = preferences.appearanceConfig
     val githubRepo: Flow<String> = preferences.githubRepo
     val tutorialCompleted: Flow<Boolean> = preferences.tutorialCompleted
+    val widgetBalanceScope: Flow<String> = preferences.widgetBalanceScope
+    val hideBalance: Flow<Boolean> = preferences.hideBalance
 
     suspend fun ensureInitialized() {
         val alreadySeeded = preferences.initialSeeded.first()
@@ -100,8 +107,13 @@ class InOutFlowRepository(
 
     suspend fun setActiveBookId(bookId: Long) = preferences.setActiveBookId(bookId)
     suspend fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
+    suspend fun setThemePreset(preset: ThemePreset) = preferences.setThemePreset(preset)
+    suspend fun setFontOption(font: AppFontOption) = preferences.setFontOption(font)
+    suspend fun setFontSize(size: FontSizeOption) = preferences.setFontSize(size)
     suspend fun setGithubRepo(repo: String) = preferences.setGithubRepo(repo)
     suspend fun setTutorialCompleted(completed: Boolean) = preferences.setTutorialCompleted(completed)
+    suspend fun setWidgetBalanceScope(scope: String) = preferences.setWidgetBalanceScope(scope)
+    suspend fun setHideBalance(hidden: Boolean) = preferences.setHideBalance(hidden)
 
     // Books CRUD
     suspend fun addBook(name: String, openingBalance: Long, currency: String = "IDR"): Long {

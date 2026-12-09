@@ -5,9 +5,12 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_kasflo_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingStart="15dp"
+    android:paddingTop="13dp"
+    android:paddingEnd="15dp"
+    android:paddingBottom="13dp">
 
-    <!-- Top Header Row: Logo + Active Book Name + Month Pill + Refresh -->
+    <!-- Top Header Row: Logo + Interactive Balance Scope Selector Pill + Month Badge -->
     <LinearLayout
         android:id="@+id/widget_header_row"
         android:layout_width="match_parent"
@@ -23,46 +26,64 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_inout_flow_symbol" />
 
-        <TextView
-            android:id="@+id/widget_book_name"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/widget_scope_selector"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Kas Harian"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:background="@drawable/widget_book_pill_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/widget_book_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxWidth="140dp"
+                android:maxLines="1"
+                android:text="Kas Harian ▾"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/widget_month_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
             android:background="@drawable/widget_badge_bg"
             android:paddingStart="8dp"
-            android:paddingTop="3dp"
+            android:paddingTop="4dp"
             android:paddingEnd="8dp"
-            android:paddingBottom="3dp"
+            android:paddingBottom="4dp"
             android:text="@string/widget_month_label"
             android:textColor="#E6FFFFFF"
             android:textSize="10sp"
             android:textStyle="bold" />
 
         <ImageView
-            android:id="@+id/widget_btn_refresh"
+            android:id="@+id/widget_privacy_toggle"
             android:layout_width="28dp"
             android:layout_height="28dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/widget_badge_bg"
-            android:contentDescription="@string/cd_widget_refresh"
+            android:contentDescription="@string/cd_hide_balance"
             android:padding="5dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_widget_refresh" />
+            android:src="@drawable/ic_widget_eye_on" />
     </LinearLayout>
 
-    <!-- Balance & Monthly Flow Summary -->
+    <!-- Middle Section: Balance Label + Crisp Value + Frosted Monthly Flow Bar -->
     <LinearLayout
         android:id="@+id/widget_summary_container"
         android:layout_width="match_parent"
@@ -74,27 +95,39 @@
         android:orientation="vertical">
 
         <TextView
-            android:id="@+id/widget_balance_value"
+            android:id="@+id/widget_balance_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:text="@string/widget_balance_label"
+            android:textColor="#B8E7E1"
+            android:textSize="11sp"
+            android:textStyle="normal" />
+
+        <TextView
+            android:id="@+id/widget_balance_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="Rp 0"
             android:textColor="#FFFFFF"
-            android:textSize="21sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="7dp"
             android:background="@drawable/widget_pill_summary_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp">
+            android:paddingStart="11dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="11dp"
+            android:paddingBottom="6dp">
 
             <TextView
                 android:id="@+id/widget_month_in"
@@ -103,7 +136,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="↓ Rp 0"
+                android:text="↓ Masuk Rp 0"
                 android:textColor="#6EE7B7"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -116,14 +149,14 @@
                 android:ellipsize="end"
                 android:gravity="end"
                 android:maxLines="1"
-                android:text="↑ Rp 0"
+                android:text="↑ Keluar Rp 0"
                 android:textColor="#FDA4AF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Quick-Add One-Tap Action Buttons -->
+    <!-- Bottom Quick-Add Floating Entry Action Buttons (48dp touch targets) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

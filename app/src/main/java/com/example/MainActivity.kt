@@ -138,7 +138,12 @@ class MainActivity : ComponentActivity() {
 
             val showSplash = (!splashTimerDone && pendingWidgetRequest == null) || uiState.isLoading
 
-            InOutFlowTheme(themeMode = uiState.themeMode) {
+            InOutFlowTheme(
+                themeMode = uiState.themeMode,
+                themePreset = uiState.themePreset,
+                fontOption = uiState.fontOption,
+                fontSize = uiState.fontSize
+            ) {
                 Crossfade(
                     targetState = showSplash,
                     animationSpec = tween(durationMillis = 420),
@@ -162,6 +167,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleWidgetIntent(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        KasFloWidgetProvider.requestRefreshAll(applicationContext)
     }
 
     private fun handleWidgetIntent(intent: Intent?) {
@@ -206,6 +216,7 @@ private fun KasFloAppRoot(
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
     val showUpdateSheet by viewModel.showUpdateSheet.collectAsStateWithLifecycle()
     val showSpotlightTutorial by viewModel.showTutorial.collectAsStateWithLifecycle()
+    val widgetBalanceScope by viewModel.widgetBalanceScope.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -234,6 +245,7 @@ private fun KasFloAppRoot(
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showQuickCreateBook by remember { mutableStateOf(false) }
     var showSandboxTutorial by rememberSaveable { mutableStateOf(false) }
+    var isAnalyticsExpanded by rememberSaveable { mutableStateOf(true) }
 
     val triggerPinWidget: () -> Unit = {
         val requested = KasFloWidgetProvider.requestPinWidget(context)
@@ -419,7 +431,10 @@ private fun KasFloAppRoot(
                                         manageInitialSubTab = 1
                                         currentTab = AppTab.MANAGE
                                     },
-                                    onTransactionClick = { inspectingTransaction = it }
+                                    onTransactionClick = { inspectingTransaction = it },
+                                    isAnalyticsExpanded = isAnalyticsExpanded,
+                                    onToggleAnalyticsExpanded = { isAnalyticsExpanded = !isAnalyticsExpanded },
+                                    onToggleHideBalance = { viewModel.toggleHideBalance() }
                                 )
 
                                 AppTab.HISTORY -> HistoryScreen(
@@ -448,10 +463,15 @@ private fun KasFloAppRoot(
 
                                 AppTab.SETTINGS -> SettingsDataScreen(
                                     uiState = uiState,
+                                    widgetBalanceScope = widgetBalanceScope,
                                     availableRelease = availableRelease,
                                     pendingRestore = pendingRestore,
                                     restoreError = restoreError,
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
+                                    onSelectThemePreset = { viewModel.setThemePreset(it) },
+                                    onSelectFontOption = { viewModel.setFontOption(it) },
+                                    onSelectFontSize = { viewModel.setFontSize(it) },
+                                    onSelectWidgetBalanceScope = { viewModel.setWidgetBalanceScope(it) },
                                     onPinHomeWidget = triggerPinWidget,
                                     onStartSpotlightTour = {
                                         currentTab = AppTab.DASHBOARD

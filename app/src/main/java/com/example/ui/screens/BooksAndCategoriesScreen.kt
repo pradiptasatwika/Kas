@@ -173,6 +173,7 @@ fun BooksAndCategoriesScreen(
                     BookCardItem(
                         stats = stats,
                         isActive = stats.book.id == uiState.activeBook?.id,
+                        hideBalance = uiState.hideBalance,
                         onSelect = { onSelectBook(stats.book.id) },
                         onEdit = { editingBook = stats.book },
                         onToggleArchive = { onArchiveBook(stats.book, true) }
@@ -192,6 +193,7 @@ fun BooksAndCategoriesScreen(
                         BookCardItem(
                             stats = stats,
                             isActive = false,
+                            hideBalance = uiState.hideBalance,
                             onSelect = { onArchiveBook(stats.book, false) },
                             onEdit = { editingBook = stats.book },
                             onToggleArchive = { onArchiveBook(stats.book, false) }
@@ -433,6 +435,7 @@ fun BooksAndCategoriesScreen(
 private fun BookCardItem(
     stats: BookWithStats,
     isActive: Boolean,
+    hideBalance: Boolean = false,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
     onToggleArchive: () -> Unit
@@ -495,7 +498,11 @@ private fun BookCardItem(
                         }
                     }
                     Text(
-                        text = "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatCompactRupiah(book.openingBalance, book.currency)}",
+                        text = if (hideBalance) {
+                            "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatMaskedRupiah(book.currency, dots = 5)}"
+                        } else {
+                            "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatCompactRupiah(book.openingBalance, book.currency)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText
                     )
@@ -527,9 +534,13 @@ private fun BookCardItem(
                     color = flowColors.subtleText
                 )
                 Text(
-                    text = FormatUtils.formatRupiah(stats.currentBalance, currency = book.currency),
+                    text = if (hideBalance) {
+                        FormatUtils.formatMaskedRupiah(currency = book.currency, dots = 7)
+                    } else {
+                        FormatUtils.formatRupiah(stats.currentBalance, currency = book.currency)
+                    },
                     style = MoneyRowStyle,
-                    color = if (stats.currentBalance >= 0L) MaterialTheme.colorScheme.onSurface else flowColors.outflow
+                    color = if (hideBalance || stats.currentBalance >= 0L) MaterialTheme.colorScheme.onSurface else flowColors.outflow
                 )
             }
         }

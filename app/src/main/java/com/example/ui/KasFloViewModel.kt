@@ -9,10 +9,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.backup.BackupParseResult
 import com.example.data.backup.BackupPayload
+import com.example.data.local.AppFontOption
+import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.FlowType
+import com.example.data.local.FontSizeOption
 import com.example.data.local.ThemeMode
+import com.example.data.local.ThemePreset
 import com.example.data.local.TransactionEntity
 import com.example.data.repository.InOutFlowRepository
 import com.example.data.update.InAppUpdateManager
@@ -66,6 +70,10 @@ data class HistoryFilters(
 data class KasFloUiState(
     val isLoading: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePreset: ThemePreset = ThemePreset.OCEAN_TEAL,
+    val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
+    val fontSize: FontSizeOption = FontSizeOption.NORMAL,
+    val hideBalance: Boolean = false,
     val activeBook: BookEntity? = null,
     val activeBooks: List<BookWithStats> = emptyList(),
     val archivedBooks: List<BookWithStats> = emptyList(),
@@ -91,7 +99,7 @@ private data class RawDataBundle(
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
     val activeBookId: Long?,
-    val themeMode: ThemeMode
+    val appearance: AppearanceConfig
 )
 
 class KasFloViewModel(
@@ -118,6 +126,11 @@ class KasFloViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ""
+    )
+    val widgetBalanceScope: StateFlow<String> = repository.widgetBalanceScope.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = com.example.data.local.AppPreferences.SCOPE_ACTIVE_BOOK
     )
     private val _updateUiState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
     val updateUiState: StateFlow<UpdateUiState> = _updateUiState.asStateFlow()
@@ -214,14 +227,14 @@ class KasFloViewModel(
         repository.categories,
         repository.transactions,
         repository.activeBookId,
-        repository.themeMode
-    ) { books, categories, transactions, activeBookId, themeMode ->
+        repository.appearanceConfig
+    ) { books, categories, transactions, activeBookId, appearance ->
         RawDataBundle(
             books = books,
             categories = categories,
             transactions = transactions,
             activeBookId = activeBookId,
-            themeMode = themeMode
+            appearance = appearance
         )
     }
 
@@ -229,8 +242,9 @@ class KasFloViewModel(
         rawBundleFlow,
         _periodFilter,
         _historyFilters,
-        _isInitialized
-    ) { bundle, periodFilter, historyFilters, initialized ->
+        _isInitialized,
+        repository.hideBalance
+    ) { bundle, periodFilter, historyFilters, initialized, hideBalance ->
         val bookStats = CashflowCalculator.calculateBookStats(bundle.books, bundle.transactions)
         val activeBooks = bookStats.filter { !it.book.isArchived }
         val archivedBooks = bookStats.filter { it.book.isArchived }
@@ -323,7 +337,11 @@ class KasFloViewModel(
 
         KasFloUiState(
             isLoading = !initialized && bundle.books.isEmpty(),
-            themeMode = bundle.themeMode,
+            themeMode = bundle.appearance.themeMode,
+            themePreset = bundle.appearance.themePreset,
+            fontOption = bundle.appearance.fontOption,
+            fontSize = bundle.appearance.fontSize,
+            hideBalance = hideBalance,
             activeBook = activeBook,
             activeBooks = activeBooks,
             archivedBooks = archivedBooks,
@@ -368,8 +386,36 @@ class KasFloViewModel(
         }
     }
 
+    fun setWidgetBalanceScope(scope: String) {
+        viewModelScope.launch {
+            repository.setWidgetBalanceScope(scope)
+            onWidgetDataChanged()
+            showMessage("Tampilan saldo widget diperbarui")
+        }
+    }
+
+    fun toggleHideBalance() {
+        val next = !uiState.value.hideBalance
+        viewModelScope.launch {
+            repository.setHideBalance(next)
+            onWidgetDataChanged()
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
+    }
+
+    fun setThemePreset(preset: ThemePreset) {
+        viewModelScope.launch { repository.setThemePreset(preset) }
+    }
+
+    fun setFontOption(font: AppFontOption) {
+        viewModelScope.launch { repository.setFontOption(font) }
+    }
+
+    fun setFontSize(size: FontSizeOption) {
+        viewModelScope.launch { repository.setFontSize(size) }
     }
 
     fun cycleThemeMode() {

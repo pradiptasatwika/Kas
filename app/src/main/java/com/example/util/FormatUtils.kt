@@ -51,6 +51,16 @@ object FormatUtils {
         return integerFormatter.get()!!.format(amount)
     }
 
+    fun formatMaskedRupiah(
+        currency: String = "IDR",
+        dots: Int = 7,
+        prefixSign: String = ""
+    ): String {
+        val prefix = currencySymbol(currency)
+        val mask = "•".repeat(dots.coerceAtLeast(3))
+        return "$prefixSign$prefix $mask"
+    }
+
     fun parseIntegerDigits(raw: String): Long {
         val digitsOnly = raw.filter { it.isDigit() }
         if (digitsOnly.isEmpty()) return 0L

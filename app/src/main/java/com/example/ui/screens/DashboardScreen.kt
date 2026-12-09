@@ -1,7 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -17,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,12 +41,15 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.ThemeMode
 import com.example.domain.PeriodFilter
@@ -105,6 +119,9 @@ fun DashboardScreen(
     onOpenAllHistory: () -> Unit,
     onOpenBudgets: () -> Unit,
     onTransactionClick: (TransactionWithDetails) -> Unit,
+    isAnalyticsExpanded: Boolean = true,
+    onToggleAnalyticsExpanded: () -> Unit = {},
+    onToggleHideBalance: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
@@ -114,6 +131,11 @@ fun DashboardScreen(
     var selectedInsightTab by rememberSaveable { mutableStateOf(DashboardInsightTab.TREND) }
     var expandAllCategories by rememberSaveable { mutableStateOf(false) }
     var expandAllBudgets by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isAnalyticsExpanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        label = "analyticsChevronRotation"
+    )
 
     val listState = rememberLazyListState()
     val isScrolled by remember {
@@ -135,13 +157,16 @@ fun DashboardScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Header Row: Brand + Active Book Pill + Theme Toggle
+                // Header Row: Brand + Version + Active Book Pill + Theme Toggle
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
                             contentDescription = "Logo KasFlo",
@@ -149,25 +174,43 @@ fun DashboardScreen(
                                 .size(30.dp)
                                 .clip(RoundedCornerShape(8.dp))
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = "KasFlo",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("dashboard_app_version")
+                        ) {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
                         Surface(
                             onClick = onOpenBookSwitcher,
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, flowColors.cardBorder),
                             modifier = Modifier
+                                .weight(1f, fill = false)
                                 .spotlightTarget(SpotlightTargetId.BOOK_SWITCHER)
                                 .testTag("dashboard_book_switcher")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -182,7 +225,8 @@ fun DashboardScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Spacer(Modifier.width(2.dp))
                                 Icon(
@@ -233,6 +277,8 @@ fun DashboardScreen(
                     allTimeInflow = uiState.summary.allTimeInflow,
                     allTimeOutflow = uiState.summary.allTimeOutflow,
                     currency = currency,
+                    hideBalance = uiState.hideBalance,
+                    onToggleHideBalance = onToggleHideBalance,
                     modifier = Modifier.spotlightTarget(SpotlightTargetId.HERO_BALANCE)
                 )
             }
@@ -358,12 +404,22 @@ fun DashboardScreen(
                     totalInflow = uiState.summary.totalInflow,
                     totalOutflow = uiState.summary.totalOutflow,
                     netCashflow = uiState.summary.netCashflow,
-                    currency = currency
+                    currency = currency,
+                    hideBalance = uiState.hideBalance
                 )
             }
 
-            // Unified Tabbed Analytics Card (Tren | Komposisi | Anggaran)
+            // Unified Collapsible Tabbed Analytics Card (Tren | Komposisi | Anggaran)
             item {
+                val totalFlow = (uiState.summary.totalInflow + uiState.summary.totalOutflow).coerceAtLeast(0L)
+                val collapsedSummary = if (totalFlow > 0L) {
+                    val inPct = ((uiState.summary.totalInflow * 100.0) / totalFlow).toInt().coerceIn(0, 100)
+                    val outPct = 100 - inPct
+                    "Masuk $inPct% • Keluar $outPct% • ${uiState.budgetProgress.size} anggaran"
+                } else {
+                    "Tren, Komposisi & Anggaran"
+                }
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -372,53 +428,155 @@ fun DashboardScreen(
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, flowColors.cardBorder)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        // Segmented Tab Switcher
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Tappable Open/Close Header (min 48dp touch target)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .heightIn(min = 52.dp)
+                                .clickable(onClick = onToggleAnalyticsExpanded)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .testTag("analytics_toggle_header"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            DashboardInsightTab.entries.forEach { tab ->
-                                val selected = selectedInsightTab == tab
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-                                        )
-                                        .clickable { selectedInsightTab = tab }
-                                        .padding(vertical = 8.dp)
-                                        .testTag("insight_tab_${tab.name.lowercase()}"),
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    val badgeCount = if (tab == DashboardInsightTab.BUDGET && uiState.budgetProgress.isNotEmpty()) {
-                                        " (${uiState.budgetProgress.size})"
-                                    } else {
-                                        ""
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.BarChart,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${tab.label}$badgeCount",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else flowColors.subtleText,
+                                        text = "Analitik & Grafik",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (isAnalyticsExpanded) {
+                                            "Tren, Komposisi & Anggaran"
+                                        } else {
+                                            collapsedSummary
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = flowColors.subtleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.width(8.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                border = BorderStroke(1.dp, flowColors.cardBorder)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isAnalyticsExpanded) "Tutup" else "Buka",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = if (isAnalyticsExpanded) "Tutup Analitik" else "Buka Analitik",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .rotate(chevronRotation)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(14.dp))
+                        AnimatedVisibility(
+                            visible = isAnalyticsExpanded,
+                            enter = expandVertically(
+                                animationSpec = spring(
+                                    dampingRatio = 0.85f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) + fadeIn(animationSpec = tween(180)),
+                            exit = shrinkVertically(
+                                animationSpec = spring(
+                                    dampingRatio = 0.9f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ) + fadeOut(animationSpec = tween(140))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                            ) {
+                                // Segmented Tab Switcher
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                        .padding(3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    DashboardInsightTab.entries.forEach { tab ->
+                                        val selected = selectedInsightTab == tab
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(
+                                                    if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                                                )
+                                                .clickable { selectedInsightTab = tab }
+                                                .padding(vertical = 8.dp)
+                                                .testTag("insight_tab_${tab.name.lowercase()}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val badgeCount = if (tab == DashboardInsightTab.BUDGET && uiState.budgetProgress.isNotEmpty()) {
+                                                " (${uiState.budgetProgress.size})"
+                                            } else {
+                                                ""
+                                            }
+                                            Text(
+                                                text = "${tab.label}$badgeCount",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else flowColors.subtleText,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
 
-                        Crossfade(
-                            targetState = selectedInsightTab,
-                            animationSpec = tween(durationMillis = 220),
-                            label = "insightTabCrossfade"
-                        ) { tab ->
+                                Spacer(Modifier.height(14.dp))
+
+                                Crossfade(
+                                    targetState = selectedInsightTab,
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "insightTabCrossfade"
+                                ) { tab ->
                             when (tab) {
                                 DashboardInsightTab.TREND -> {
                                     Column {
@@ -571,9 +729,11 @@ fun DashboardScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
+            }
             }
 
             // Compact Recent Transactions Card (latest 4 items)
@@ -678,6 +838,8 @@ private fun HeroBalanceCard(
     allTimeInflow: Long,
     allTimeOutflow: Long,
     currency: String,
+    hideBalance: Boolean,
+    onToggleHideBalance: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
@@ -731,17 +893,50 @@ private fun HeroBalanceCard(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
 
-            Text(
-                text = FormatUtils.formatRupiah(currentBalance, currency = currency),
-                style = MoneyDisplayStyle,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (hideBalance) {
+                        FormatUtils.formatMaskedRupiah(currency = currency, dots = 7)
+                    } else {
+                        FormatUtils.formatRupiah(currentBalance, currency = currency)
+                    },
+                    style = MoneyDisplayStyle,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                IconButton(
+                    onClick = onToggleHideBalance,
+                    modifier = Modifier.testTag("toggle_hide_balance_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (hideBalance) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(
+                                if (hideBalance) R.string.cd_show_balance else R.string.cd_hide_balance
+                            ),
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier
@@ -759,7 +954,11 @@ private fun HeroBalanceCard(
                         color = Color.White.copy(alpha = 0.72f)
                     )
                     Text(
-                        text = FormatUtils.formatCompactRupiah(openingBalance, currency),
+                        text = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)
+                        } else {
+                            FormatUtils.formatCompactRupiah(openingBalance, currency)
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -772,7 +971,11 @@ private fun HeroBalanceCard(
                         color = Color(0xFF6EE7B7)
                     )
                     Text(
-                        text = "+${FormatUtils.formatCompactRupiah(allTimeInflow, currency)}",
+                        text = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 5, prefixSign = "+")
+                        } else {
+                            "+${FormatUtils.formatCompactRupiah(allTimeInflow, currency)}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -785,7 +988,11 @@ private fun HeroBalanceCard(
                         color = Color(0xFFFDA4AF)
                     )
                     Text(
-                        text = "-${FormatUtils.formatCompactRupiah(allTimeOutflow, currency)}",
+                        text = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 5, prefixSign = "-")
+                        } else {
+                            "-${FormatUtils.formatCompactRupiah(allTimeOutflow, currency)}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
@@ -802,7 +1009,8 @@ private fun CompactPeriodSummaryCard(
     totalInflow: Long,
     totalOutflow: Long,
     netCashflow: Long,
-    currency: String
+    currency: String,
+    hideBalance: Boolean = false
 ) {
     val flowColors = LocalFlowColors.current
     val statusColor = when {
@@ -860,7 +1068,11 @@ private fun CompactPeriodSummaryCard(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = FormatUtils.formatRupiah(totalInflow, currency = currency),
+                        text = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 6)
+                        } else {
+                            FormatUtils.formatRupiah(totalInflow, currency = currency)
+                        },
                         style = MoneyMetricStyle,
                         color = flowColors.inflow,
                         maxLines = 1,
@@ -906,7 +1118,11 @@ private fun CompactPeriodSummaryCard(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = FormatUtils.formatRupiah(totalOutflow, currency = currency),
+                        text = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 6)
+                        } else {
+                            FormatUtils.formatRupiah(totalOutflow, currency = currency)
+                        },
                         style = MoneyMetricStyle,
                         color = flowColors.outflow,
                         maxLines = 1,
@@ -939,7 +1155,11 @@ private fun CompactPeriodSummaryCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = FormatUtils.formatRupiah(netCashflow, showPlusSign = true, currency = currency),
+                    text = if (hideBalance) {
+                        FormatUtils.formatMaskedRupiah(currency = currency, dots = 6)
+                    } else {
+                        FormatUtils.formatRupiah(netCashflow, showPlusSign = true, currency = currency)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = statusColor,

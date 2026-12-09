@@ -217,7 +217,8 @@ jobs:
             echo "### Info Build"
             echo "- **Jenis APK:** ${BUILD_BADGE} (${ACTUAL_SIGN_TYPE})"
             echo "- **File:** \`${FINAL_NAME}\` (${APK_SIZE})"
-            echo "- **SHA-256:** \`${APK_SHA256}\`"
+            echo "- **SHA-256 APK:** \`${APK_SHA256}\`"
+            echo "- **Fingerprint Sertifikat:** \`${CERT_SHA256}\`"
           } >> release-artifacts/RELEASE_BODY.md
 
           echo "apk_path=release-artifacts/${FINAL_NAME}" >> "$GITHUB_OUTPUT"

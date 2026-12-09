@@ -35,4 +35,6 @@
     <string name="cd_widget_refresh">Segarkan saldo widget</string>
     <string name="cd_widget_logo">Logo KasFlo</string>
     <string name="cd_open_tutorial">Buka panduan interaktif KasFlo</string>
+    <string name="cd_hide_balance">Sembunyikan nominal saldo</string>
+    <string name="cd_show_balance">Tampilkan nominal saldo</string>
 </resources>

@@ -32,10 +32,10 @@ Repository ini sudah dilengkapi GitHub Actions workflow di `.github/workflows/re
 
 ### 1. Konfigurasi GitHub Secrets (Signing Key)
 
-Agar APK rilis dari GitHub Actions memiliki fingerprint signing key yang sama dengan `my-upload-key.jks` Anda:
+Agar APK rilis dari GitHub Actions memiliki fingerprint signing key resmi yang sama:
 
-- **SHA-1**: `C4:EB:DA:FF:7D:FC:90:07:6F:71:D3:95:BB:BE:F6:60:F9:88:D1:F3`
-- **SHA-256**: `85:56:64:F7:2E:8C:F5:D5:C3:3C:5F:48:4F:51:83:4A:6A:FF:30:80:6B:F9:9F:69:DF:54:B1:7C:A0:EB:3D:B9`
+- **SHA-256 (Certificate)**: `07:A2:25:01:01:E4:70:EB:0A:1D:56:A5:9E:FC:E9:61:50:FC:85:55:B5:9E:AE:84:B3:95:9D:EA:95:27:B9:51`
+- **SHA-256 (apksigner hex)**: `07a2250101e470eb0a1d56a59efce96150fc8555b59eae84b3959dea9527b951`
 
 Encode file `my-upload-key.jks` ke Base64 di komputer lokal:
 
