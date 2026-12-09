@@ -4,6 +4,13 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.2] - 2026-12-09
+
+### Ditambahkan
+- **Tur Sorotan Tombol (Spotlight Highlight Tutorial)**: panduan interaktif 9 langkah langsung di atas layar aplikasi yang meredupkan area sekitar, menyorot tombol & menu asli dengan cincin glow animasi (*Pilih Buku Kas*, *Kartu Saldo Fixed*, *Filter Periode*, *Analitik Bertab*, tombol *+ Catat*, tab *Riwayat*, *Buku*, *Data*, dan *Tema*), serta menampilkan kartu penjelasan otomatis di atas/bawah sorotan.
+- **Simulasi Interaktif Fitur**: panduan 5 langkah bergaya sandbox untuk langsung mencoba simulasi ganti buku kas, catat cepat + shortcut nominal, tab analitik/anggaran, pratinjau widget home screen (termasuk tombol pasang widget), dan fitur ekspor/backup offline.
+- **Akses Ulang Panduan Kapan Saja**: tampil otomatis sekali bagi pengguna baru (tersimpan di DataStore) dan bisa dibuka ulang lewat ikon **`?`** di pojok kanan atas Ringkasan atau lewat tab **Data → Panduan & Tutorial Fitur**.
+
 ## [1.1] - 2026-12-09
 
 ### Ditambahkan

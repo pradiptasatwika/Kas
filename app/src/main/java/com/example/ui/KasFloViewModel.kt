@@ -125,6 +125,9 @@ class KasFloViewModel(
     private val _showUpdateSheet = MutableStateFlow(false)
     val showUpdateSheet: StateFlow<Boolean> = _showUpdateSheet.asStateFlow()
 
+    private val _showTutorial = MutableStateFlow(false)
+    val showTutorial: StateFlow<Boolean> = _showTutorial.asStateFlow()
+
     private val _availableRelease = MutableStateFlow<ReleaseInfo?>(null)
     val availableRelease: StateFlow<ReleaseInfo?> = _availableRelease.asStateFlow()
 
@@ -139,6 +142,10 @@ class KasFloViewModel(
             repository.ensureInitialized()
             _isInitialized.value = true
             onWidgetDataChanged()
+
+            if (!repository.tutorialCompleted.first()) {
+                _showTutorial.value = true
+            }
 
             // Automatically clean up leftover installer APK after self-update
             val cleanedNotice = withContext(Dispatchers.IO) {
@@ -348,6 +355,17 @@ class KasFloViewModel(
 
     fun consumeSnackbar() {
         _snackbarMessage.value = null
+    }
+
+    fun openTutorial() {
+        _showTutorial.value = true
+    }
+
+    fun completeTutorial() {
+        _showTutorial.value = false
+        viewModelScope.launch {
+            repository.setTutorialCompleted(true)
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

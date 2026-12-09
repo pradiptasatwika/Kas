@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,6 +72,8 @@ fun SettingsDataScreen(
     restoreError: String?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onPinHomeWidget: () -> Unit,
+    onStartSpotlightTour: () -> Unit,
+    onOpenInteractiveGuide: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onExportCsv: (Uri, Boolean) -> Unit,
     onExportJson: (Uri) -> Unit,
@@ -188,6 +192,33 @@ fun SettingsDataScreen(
                     onClick = onPinHomeWidget,
                     testTag = "pin_home_widget_button"
                 )
+            }
+        }
+
+        // Interactive Tutorial & Feature Guide Card
+        item {
+            DashboardSectionCard(
+                title = "Panduan & Tutorial Fitur",
+                subtitle = "Kenali fungsi setiap tombol dan fitur KasFlo secara interaktif"
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionTileButton(
+                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                        title = "Tur Sorotan Tombol (Highlight)",
+                        subtitle = "Sorot langsung tombol & menu di layar beserta fungsinya",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onClick = onStartSpotlightTour,
+                        testTag = "start_spotlight_tour_button"
+                    )
+                    ActionTileButton(
+                        icon = Icons.Rounded.TouchApp,
+                        title = "Simulasi Interaktif Fitur",
+                        subtitle = "Coba simulasi multi-buku, catat cepat, analitik, & widget",
+                        accentColor = flowColors.inflow,
+                        onClick = onOpenInteractiveGuide,
+                        testTag = "open_interactive_guide_button"
+                    )
+                }
             }
         }
 

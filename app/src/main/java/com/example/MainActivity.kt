@@ -75,7 +75,12 @@ import com.example.ui.AppTab
 import com.example.ui.KasFloViewModel
 import com.example.ui.components.BookSwitcherSheet
 import com.example.ui.components.InAppUpdateSheet
+import com.example.ui.components.InteractiveTutorialOverlay
+import com.example.ui.components.ProvideSpotlightRegistry
+import com.example.ui.components.SpotlightTargetId
+import com.example.ui.components.SpotlightTutorialOverlay
 import com.example.ui.components.TransactionDetailSheet
+import com.example.ui.components.spotlightTarget
 import com.example.ui.screens.BookFormDialog
 import com.example.ui.screens.BooksAndCategoriesScreen
 import com.example.ui.screens.DashboardScreen
@@ -200,6 +205,7 @@ private fun KasFloAppRoot(
     val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
     val showUpdateSheet by viewModel.showUpdateSheet.collectAsStateWithLifecycle()
+    val showSpotlightTutorial by viewModel.showTutorial.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -227,6 +233,16 @@ private fun KasFloAppRoot(
     var inspectingTransaction by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showQuickCreateBook by remember { mutableStateOf(false) }
+    var showSandboxTutorial by rememberSaveable { mutableStateOf(false) }
+
+    val triggerPinWidget: () -> Unit = {
+        val requested = KasFloWidgetProvider.requestPinWidget(context)
+        if (requested) {
+            viewModel.showMessage("Konfirmasi penambahan widget KasFlo di layar utama.")
+        } else {
+            viewModel.showMessage("Tahan layar utama → pilih Widget → cari 'KasFlo Catat Cepat'.")
+        }
+    }
 
     LaunchedEffect(widgetQuickAddRequest, uiState.activeBooks) {
         if (widgetQuickAddRequest != null && uiState.activeBooks.isNotEmpty()) {
@@ -234,6 +250,12 @@ private fun KasFloAppRoot(
             quickAddInitialFlow = widgetQuickAddRequest.flowType
             showQuickAdd = true
             onConsumeWidgetQuickAdd()
+        }
+    }
+
+    LaunchedEffect(showSpotlightTutorial) {
+        if (showSpotlightTutorial) {
+            currentTab = AppTab.DASHBOARD
         }
     }
 
@@ -250,6 +272,8 @@ private fun KasFloAppRoot(
         currentTab = AppTab.DASHBOARD
     }
 
+    ProvideSpotlightRegistry { spotlightRegistry ->
+    Box(modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp
 
@@ -269,7 +293,9 @@ private fun KasFloAppRoot(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.testTag("fab_add_transaction")
+                        modifier = Modifier
+                            .spotlightTarget(SpotlightTargetId.FAB_ADD)
+                            .testTag("fab_add_transaction")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
@@ -279,6 +305,12 @@ private fun KasFloAppRoot(
                     Spacer(Modifier.height(20.dp))
                     navDestinations.forEach { dest ->
                         val selected = currentTab == dest.tab
+                        val spotlightMod = when (dest.tab) {
+                            AppTab.HISTORY -> Modifier.spotlightTarget(SpotlightTargetId.NAV_HISTORY)
+                            AppTab.MANAGE -> Modifier.spotlightTarget(SpotlightTargetId.NAV_MANAGE)
+                            AppTab.SETTINGS -> Modifier.spotlightTarget(SpotlightTargetId.NAV_SETTINGS)
+                            AppTab.DASHBOARD -> Modifier
+                        }
                         NavigationRailItem(
                             selected = selected,
                             onClick = { currentTab = dest.tab },
@@ -289,7 +321,7 @@ private fun KasFloAppRoot(
                                 )
                             },
                             label = { Text(dest.shortLabel) },
-                            modifier = Modifier.testTag("nav_${dest.tab.route}")
+                            modifier = spotlightMod.testTag("nav_${dest.tab.route}")
                         )
                     }
                 }
@@ -308,6 +340,12 @@ private fun KasFloAppRoot(
                         ) {
                             navDestinations.forEach { dest ->
                                 val selected = currentTab == dest.tab
+                                val spotlightMod = when (dest.tab) {
+                                    AppTab.HISTORY -> Modifier.spotlightTarget(SpotlightTargetId.NAV_HISTORY)
+                                    AppTab.MANAGE -> Modifier.spotlightTarget(SpotlightTargetId.NAV_MANAGE)
+                                    AppTab.SETTINGS -> Modifier.spotlightTarget(SpotlightTargetId.NAV_SETTINGS)
+                                    AppTab.DASHBOARD -> Modifier
+                                }
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { currentTab = dest.tab },
@@ -318,7 +356,7 @@ private fun KasFloAppRoot(
                                         )
                                     },
                                     label = { Text(dest.shortLabel) },
-                                    modifier = Modifier.testTag("nav_${dest.tab.route}")
+                                    modifier = spotlightMod.testTag("nav_${dest.tab.route}")
                                 )
                             }
                         }
@@ -342,7 +380,9 @@ private fun KasFloAppRoot(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.testTag("fab_add_transaction")
+                            modifier = Modifier
+                                .spotlightTarget(SpotlightTargetId.FAB_ADD)
+                                .testTag("fab_add_transaction")
                         )
                     }
                 }
@@ -371,6 +411,7 @@ private fun KasFloAppRoot(
                                     uiState = uiState,
                                     onOpenBookSwitcher = { showBookSwitcher = true },
                                     onCycleTheme = { viewModel.cycleThemeMode() },
+                                    onOpenTutorial = { viewModel.openTutorial() },
                                     onSelectPeriod = { viewModel.setPeriodFilter(it) },
                                     onShiftMonth = { viewModel.shiftSpecificMonth(it) },
                                     onOpenAllHistory = { currentTab = AppTab.HISTORY },
@@ -411,14 +452,12 @@ private fun KasFloAppRoot(
                                     pendingRestore = pendingRestore,
                                     restoreError = restoreError,
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
-                                    onPinHomeWidget = {
-                                        val requested = KasFloWidgetProvider.requestPinWidget(context)
-                                        if (requested) {
-                                            viewModel.showMessage("Konfirmasi penambahan widget KasFlo di layar utama.")
-                                        } else {
-                                            viewModel.showMessage("Tahan layar utama → pilih Widget → cari 'KasFlo Catat Cepat'.")
-                                        }
+                                    onPinHomeWidget = triggerPinWidget,
+                                    onStartSpotlightTour = {
+                                        currentTab = AppTab.DASHBOARD
+                                        viewModel.openTutorial()
                                     },
+                                    onOpenInteractiveGuide = { showSandboxTutorial = true },
                                     onCheckForUpdates = { viewModel.checkForUpdates() },
                                     onExportCsv = { uri, activeOnly ->
                                         viewModel.exportCsvToUri(context.contentResolver, uri, activeOnly)
@@ -440,6 +479,36 @@ private fun KasFloAppRoot(
                 }
             }
         }
+    }
+
+    // Live Spotlight Highlight Coachmark Tour directly over the UI
+    if (showSpotlightTutorial && !showQuickAdd && !showSandboxTutorial && !showUpdateSheet) {
+        SpotlightTutorialOverlay(
+            registry = spotlightRegistry,
+            onFinish = { viewModel.completeTutorial() },
+            onOpenSandboxGuide = {
+                viewModel.completeTutorial()
+                showSandboxTutorial = true
+            }
+        )
+    }
+
+    // Hands-On Interactive Feature Sandbox Guide
+    if (showSandboxTutorial) {
+        InteractiveTutorialOverlay(
+            onPinWidget = triggerPinWidget,
+            onFinish = {
+                showSandboxTutorial = false
+                viewModel.completeTutorial()
+            },
+            onFinishAndOpenData = {
+                showSandboxTutorial = false
+                viewModel.completeTutorial()
+                currentTab = AppTab.SETTINGS
+            }
+        )
+    }
+    }
     }
 
     // Quick Add / Edit Transaction Modal Sheet

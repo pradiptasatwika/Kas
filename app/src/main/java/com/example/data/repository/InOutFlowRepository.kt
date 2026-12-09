@@ -29,6 +29,7 @@ class InOutFlowRepository(
     val activeBookId: Flow<Long?> = preferences.activeBookId
     val themeMode: Flow<ThemeMode> = preferences.themeMode
     val githubRepo: Flow<String> = preferences.githubRepo
+    val tutorialCompleted: Flow<Boolean> = preferences.tutorialCompleted
 
     suspend fun ensureInitialized() {
         val alreadySeeded = preferences.initialSeeded.first()
@@ -100,6 +101,7 @@ class InOutFlowRepository(
     suspend fun setActiveBookId(bookId: Long) = preferences.setActiveBookId(bookId)
     suspend fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
     suspend fun setGithubRepo(repo: String) = preferences.setGithubRepo(repo)
+    suspend fun setTutorialCompleted(completed: Boolean) = preferences.setTutorialCompleted(completed)
 
     // Books CRUD
     suspend fun addBook(name: String, openingBalance: Long, currency: String = "IDR"): Long {

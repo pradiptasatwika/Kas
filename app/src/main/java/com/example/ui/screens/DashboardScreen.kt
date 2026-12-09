@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -77,7 +78,9 @@ import com.example.ui.components.BudgetProgressRow
 import com.example.ui.components.DailyCashflowBarChart
 import com.example.ui.components.ExpenseDonutChart
 import com.example.ui.components.InOutComparisonBar
+import com.example.ui.components.SpotlightTargetId
 import com.example.ui.components.TransactionRowItem
+import com.example.ui.components.spotlightTarget
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
 import com.example.ui.theme.MoneyMetricStyle
@@ -96,6 +99,7 @@ fun DashboardScreen(
     uiState: KasFloUiState,
     onOpenBookSwitcher: () -> Unit,
     onCycleTheme: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onSelectPeriod: (PeriodFilter) -> Unit,
     onShiftMonth: (Int) -> Unit,
     onOpenAllHistory: () -> Unit,
@@ -158,7 +162,9 @@ fun DashboardScreen(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, flowColors.cardBorder),
-                            modifier = Modifier.testTag("dashboard_book_switcher")
+                            modifier = Modifier
+                                .spotlightTarget(SpotlightTargetId.BOOK_SWITCHER)
+                                .testTag("dashboard_book_switcher")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -189,19 +195,33 @@ fun DashboardScreen(
                         }
                     }
 
-                    IconButton(
-                        onClick = onCycleTheme,
-                        modifier = Modifier.testTag("dashboard_theme_toggle")
-                    ) {
-                        val icon = when (uiState.themeMode) {
-                            ThemeMode.DARK -> Icons.Rounded.LightMode
-                            else -> Icons.Rounded.DarkMode
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenTutorial,
+                            modifier = Modifier.testTag("dashboard_help_tutorial")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                                contentDescription = stringResource(R.string.cd_open_tutorial),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = stringResource(R.string.cd_toggle_theme),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        IconButton(
+                            onClick = onCycleTheme,
+                            modifier = Modifier
+                                .spotlightTarget(SpotlightTargetId.THEME_TOGGLE)
+                                .testTag("dashboard_theme_toggle")
+                        ) {
+                            val icon = when (uiState.themeMode) {
+                                ThemeMode.DARK -> Icons.Rounded.LightMode
+                                else -> Icons.Rounded.DarkMode
+                            }
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = stringResource(R.string.cd_toggle_theme),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -212,7 +232,8 @@ fun DashboardScreen(
                     openingBalance = uiState.summary.openingBalance,
                     allTimeInflow = uiState.summary.allTimeInflow,
                     allTimeOutflow = uiState.summary.allTimeOutflow,
-                    currency = currency
+                    currency = currency,
+                    modifier = Modifier.spotlightTarget(SpotlightTargetId.HERO_BALANCE)
                 )
             }
         }
@@ -232,7 +253,10 @@ fun DashboardScreen(
         ) {
             // Period Filter Chips
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.spotlightTarget(SpotlightTargetId.PERIOD_FILTER),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -341,7 +365,9 @@ fun DashboardScreen(
             // Unified Tabbed Analytics Card (Tren | Komposisi | Anggaran)
             item {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .spotlightTarget(SpotlightTargetId.INSIGHT_TABS),
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, flowColors.cardBorder)
@@ -651,7 +677,8 @@ private fun HeroBalanceCard(
     openingBalance: Long,
     allTimeInflow: Long,
     allTimeOutflow: Long,
-    currency: String
+    currency: String,
+    modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
     val gradient = Brush.linearGradient(
@@ -659,7 +686,7 @@ private fun HeroBalanceCard(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(gradient)

@@ -30,6 +30,7 @@ class AppPreferences(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val INITIAL_SEEDED = booleanPreferencesKey("initial_seeded")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
     }
 
     val activeBookId: Flow<Long?> = context.dataStore.data.map { prefs ->
@@ -46,6 +47,10 @@ class AppPreferences(private val context: Context) {
 
     val githubRepo: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.GITHUB_REPO] ?: ""
+    }
+
+    val tutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.TUTORIAL_COMPLETED] ?: false
     }
 
     suspend fun setActiveBookId(bookId: Long) {
@@ -69,6 +74,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setGithubRepo(repo: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.GITHUB_REPO] = repo.trim()
+        }
+    }
+
+    suspend fun setTutorialCompleted(completed: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TUTORIAL_COMPLETED] = completed
         }
     }
 }

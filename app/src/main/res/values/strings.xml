@@ -34,4 +34,5 @@
     <string name="widget_action_out">- Keluar</string>
     <string name="cd_widget_refresh">Segarkan saldo widget</string>
     <string name="cd_widget_logo">Logo KasFlo</string>
+    <string name="cd_open_tutorial">Buka panduan interaktif KasFlo</string>
 </resources>
