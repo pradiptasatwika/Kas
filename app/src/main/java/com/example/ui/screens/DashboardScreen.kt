@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,11 +47,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +84,12 @@ import com.example.ui.theme.MoneyMetricStyle
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 
+private enum class DashboardInsightTab(val label: String) {
+    TREND("Tren"),
+    COMPOSITION("Komposisi"),
+    BUDGET("Anggaran")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
@@ -94,355 +106,492 @@ fun DashboardScreen(
     val flowColors = LocalFlowColors.current
     val currency = uiState.activeBook?.currency ?: "IDR"
     var showDateRangePicker by remember { mutableStateOf(false) }
-    var showIncomeDonut by remember { mutableStateOf(false) }
+    var showIncomeDonut by rememberSaveable { mutableStateOf(false) }
+    var selectedInsightTab by rememberSaveable { mutableStateOf(DashboardInsightTab.TREND) }
+    var expandAllCategories by rememberSaveable { mutableStateOf(false) }
+    var expandAllBudgets by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Header Row: Brand + Active Book Pill + Theme Toggle
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // FIXED TOP SECTION: Brand Header + Pinned Saldo Saat Ini Card
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            shadowElevation = if (isScrolled) 4.dp else 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
-                        contentDescription = "Logo KasFlo",
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "KasFlo",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Surface(
-                        onClick = onOpenBookSwitcher,
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, flowColors.cardBorder),
-                        modifier = Modifier.testTag("dashboard_book_switcher")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AccountBalanceWallet,
-                                contentDescription = stringResource(R.string.cd_switch_book),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = uiState.activeBook?.name ?: "Kas Harian",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = flowColors.subtleText,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onCycleTheme,
-                    modifier = Modifier.testTag("dashboard_theme_toggle")
-                ) {
-                    val icon = when (uiState.themeMode) {
-                        ThemeMode.DARK -> Icons.Rounded.LightMode
-                        else -> Icons.Rounded.DarkMode
-                    }
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = stringResource(R.string.cd_toggle_theme),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Hero Current Balance Card
-        item {
-            HeroBalanceCard(
-                bookName = uiState.activeBook?.name ?: "Kas Harian",
-                currentBalance = uiState.summary.currentBalance,
-                openingBalance = uiState.summary.openingBalance,
-                allTimeInflow = uiState.summary.allTimeInflow,
-                allTimeOutflow = uiState.summary.allTimeOutflow,
-                currency = currency
-            )
-        }
-
-        // Period Filter Chips
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    PeriodPill(
-                        label = "Hari Ini",
-                        selected = uiState.periodFilter is PeriodFilter.Today,
-                        onClick = { onSelectPeriod(PeriodFilter.Today) },
-                        testTag = "period_today"
-                    )
-                    PeriodPill(
-                        label = "Minggu Ini",
-                        selected = uiState.periodFilter is PeriodFilter.ThisWeek,
-                        onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
-                        testTag = "period_week"
-                    )
-                    PeriodPill(
-                        label = "Bulan Ini",
-                        selected = uiState.periodFilter is PeriodFilter.ThisMonth,
-                        onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
-                        testTag = "period_month"
-                    )
-                    PeriodPill(
-                        label = if (uiState.periodFilter is PeriodFilter.SpecificMonth) {
-                            DateUtils.formatMonthShortLabel(
-                                uiState.periodFilter.year,
-                                uiState.periodFilter.month
-                            )
-                        } else {
-                            "Pilih Bulan"
-                        },
-                        icon = Icons.Rounded.CalendarMonth,
-                        selected = uiState.periodFilter is PeriodFilter.SpecificMonth,
-                        onClick = {
-                            val (y, m) = DateUtils.currentYearMonth()
-                            onSelectPeriod(PeriodFilter.SpecificMonth(y, m))
-                        },
-                        testTag = "period_specific_month"
-                    )
-                    PeriodPill(
-                        label = if (uiState.periodFilter is PeriodFilter.CustomRange) {
-                            uiState.periodFilter.displayLabel()
-                        } else {
-                            "Rentang"
-                        },
-                        icon = Icons.Rounded.DateRange,
-                        selected = uiState.periodFilter is PeriodFilter.CustomRange,
-                        onClick = { showDateRangePicker = true },
-                        testTag = "period_custom_range"
-                    )
-                }
-
-                if (uiState.periodFilter is PeriodFilter.SpecificMonth) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, flowColors.cardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { onShiftMonth(-1) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                    contentDescription = stringResource(R.string.cd_prev_month)
-                                )
-                            }
-                            Text(
-                                text = DateUtils.formatMonthLabel(
-                                    uiState.periodFilter.year,
-                                    uiState.periodFilter.month
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            IconButton(onClick = { onShiftMonth(1) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = stringResource(R.string.cd_next_month)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3 Main Metric Cards: Total Inflow, Total Outflow, Net Cashflow
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Header Row: Brand + Active Book Pill + Theme Toggle
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FlowMetricCard(
-                        title = "Uang Masuk",
-                        amountText = FormatUtils.formatRupiah(uiState.summary.totalInflow, currency = currency),
-                        accentColor = flowColors.inflow,
-                        containerColor = flowColors.inflowContainer,
-                        icon = Icons.Rounded.ArrowDownward,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_inflow_card")
-                    )
-                    FlowMetricCard(
-                        title = "Uang Keluar",
-                        amountText = FormatUtils.formatRupiah(uiState.summary.totalOutflow, currency = currency),
-                        accentColor = flowColors.outflow,
-                        containerColor = flowColors.outflowContainer,
-                        icon = Icons.Rounded.ArrowUpward,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("metric_outflow_card")
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
+                            contentDescription = "Logo KasFlo",
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "KasFlo",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Surface(
+                            onClick = onOpenBookSwitcher,
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, flowColors.cardBorder),
+                            modifier = Modifier.testTag("dashboard_book_switcher")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                                    contentDescription = stringResource(R.string.cd_switch_book),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = uiState.activeBook?.name ?: "Kas Harian",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = flowColors.subtleText,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onCycleTheme,
+                        modifier = Modifier.testTag("dashboard_theme_toggle")
+                    ) {
+                        val icon = when (uiState.themeMode) {
+                            ThemeMode.DARK -> Icons.Rounded.LightMode
+                            else -> Icons.Rounded.DarkMode
+                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = stringResource(R.string.cd_toggle_theme),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                NetCashflowCard(
+                // Fixed Hero Current Balance Card
+                HeroBalanceCard(
+                    bookName = uiState.activeBook?.name ?: "Kas Harian",
+                    currentBalance = uiState.summary.currentBalance,
+                    openingBalance = uiState.summary.openingBalance,
+                    allTimeInflow = uiState.summary.allTimeInflow,
+                    allTimeOutflow = uiState.summary.allTimeOutflow,
+                    currency = currency
+                )
+            }
+        }
+
+        if (isScrolled) {
+            HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.65f))
+        }
+
+        // COMPACT SCROLLABLE BODY
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Period Filter Chips
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PeriodPill(
+                            label = "Hari Ini",
+                            selected = uiState.periodFilter is PeriodFilter.Today,
+                            onClick = { onSelectPeriod(PeriodFilter.Today) },
+                            testTag = "period_today"
+                        )
+                        PeriodPill(
+                            label = "Minggu Ini",
+                            selected = uiState.periodFilter is PeriodFilter.ThisWeek,
+                            onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
+                            testTag = "period_week"
+                        )
+                        PeriodPill(
+                            label = "Bulan Ini",
+                            selected = uiState.periodFilter is PeriodFilter.ThisMonth,
+                            onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
+                            testTag = "period_month"
+                        )
+                        PeriodPill(
+                            label = if (uiState.periodFilter is PeriodFilter.SpecificMonth) {
+                                DateUtils.formatMonthShortLabel(
+                                    uiState.periodFilter.year,
+                                    uiState.periodFilter.month
+                                )
+                            } else {
+                                "Pilih Bulan"
+                            },
+                            icon = Icons.Rounded.CalendarMonth,
+                            selected = uiState.periodFilter is PeriodFilter.SpecificMonth,
+                            onClick = {
+                                val (y, m) = DateUtils.currentYearMonth()
+                                onSelectPeriod(PeriodFilter.SpecificMonth(y, m))
+                            },
+                            testTag = "period_specific_month"
+                        )
+                        PeriodPill(
+                            label = if (uiState.periodFilter is PeriodFilter.CustomRange) {
+                                uiState.periodFilter.displayLabel()
+                            } else {
+                                "Rentang"
+                            },
+                            icon = Icons.Rounded.DateRange,
+                            selected = uiState.periodFilter is PeriodFilter.CustomRange,
+                            onClick = { showDateRangePicker = true },
+                            testTag = "period_custom_range"
+                        )
+                    }
+
+                    if (uiState.periodFilter is PeriodFilter.SpecificMonth) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, flowColors.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { onShiftMonth(-1) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                        contentDescription = stringResource(R.string.cd_prev_month)
+                                    )
+                                }
+                                Text(
+                                    text = DateUtils.formatMonthLabel(
+                                        uiState.periodFilter.year,
+                                        uiState.periodFilter.month
+                                    ),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                IconButton(onClick = { onShiftMonth(1) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = stringResource(R.string.cd_next_month)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Unified Compact Period Summary Card (Inflow + Outflow + Net Cashflow)
+            item {
+                CompactPeriodSummaryCard(
                     periodLabel = uiState.periodFilter.displayLabel(),
+                    totalInflow = uiState.summary.totalInflow,
+                    totalOutflow = uiState.summary.totalOutflow,
                     netCashflow = uiState.summary.netCashflow,
                     currency = currency
                 )
             }
-        }
 
-        // In vs Out Visual Comparison + Daily Bars
-        item {
-            DashboardSectionCard(
-                title = "Perbandingan Masuk vs Keluar",
-                subtitle = "Periode: ${uiState.periodFilter.displayLabel()}"
-            ) {
-                InOutComparisonBar(
-                    totalInflow = uiState.summary.totalInflow,
-                    totalOutflow = uiState.summary.totalOutflow,
-                    currency = currency
-                )
-                Spacer(Modifier.height(18.dp))
-                Text(
-                    text = "Pergerakan Harian",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(8.dp))
-                DailyCashflowBarChart(points = uiState.dailyTrend)
-            }
-        }
+            // Unified Tabbed Analytics Card (Tren | Komposisi | Anggaran)
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, flowColors.cardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        // Segmented Tab Switcher
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            DashboardInsightTab.entries.forEach { tab ->
+                                val selected = selectedInsightTab == tab
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
+                                        )
+                                        .clickable { selectedInsightTab = tab }
+                                        .padding(vertical = 8.dp)
+                                        .testTag("insight_tab_${tab.name.lowercase()}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val badgeCount = if (tab == DashboardInsightTab.BUDGET && uiState.budgetProgress.isNotEmpty()) {
+                                        " (${uiState.budgetProgress.size})"
+                                    } else {
+                                        ""
+                                    }
+                                    Text(
+                                        text = "${tab.label}$badgeCount",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else flowColors.subtleText,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
 
-        // Category Composition Donut Chart
-        item {
-            DashboardSectionCard(
-                title = if (showIncomeDonut) "Komposisi Pemasukan" else "Komposisi Pengeluaran",
-                subtitle = uiState.periodFilter.displayLabel(),
-                trailingAction = {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                            .padding(2.dp)
-                    ) {
-                        MiniToggleChip(
-                            label = "Keluar",
-                            selected = !showIncomeDonut,
-                            onClick = { showIncomeDonut = false }
-                        )
-                        MiniToggleChip(
-                            label = "Masuk",
-                            selected = showIncomeDonut,
-                            onClick = { showIncomeDonut = true }
-                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        Crossfade(
+                            targetState = selectedInsightTab,
+                            animationSpec = tween(durationMillis = 220),
+                            label = "insightTabCrossfade"
+                        ) { tab ->
+                            when (tab) {
+                                DashboardInsightTab.TREND -> {
+                                    Column {
+                                        InOutComparisonBar(
+                                            totalInflow = uiState.summary.totalInflow,
+                                            totalOutflow = uiState.summary.totalOutflow,
+                                            currency = currency
+                                        )
+                                        Spacer(Modifier.height(14.dp))
+                                        Text(
+                                            text = "Pergerakan Harian (${uiState.periodFilter.displayLabel()})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        DailyCashflowBarChart(
+                                            points = uiState.dailyTrend,
+                                            chartHeight = 92.dp
+                                        )
+                                    }
+                                }
+
+                                DashboardInsightTab.COMPOSITION -> {
+                                    val breakdownItems = if (showIncomeDonut) uiState.incomeBreakdown else uiState.expenseBreakdown
+                                    Column {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (showIncomeDonut) "Komposisi Pemasukan" else "Komposisi Pengeluaran",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                                    .padding(2.dp)
+                                            ) {
+                                                MiniToggleChip(
+                                                    label = "Keluar",
+                                                    selected = !showIncomeDonut,
+                                                    onClick = { showIncomeDonut = false }
+                                                )
+                                                MiniToggleChip(
+                                                    label = "Masuk",
+                                                    selected = showIncomeDonut,
+                                                    onClick = { showIncomeDonut = true }
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        ExpenseDonutChart(
+                                            items = breakdownItems,
+                                            totalAmount = if (showIncomeDonut) uiState.summary.totalInflow else uiState.summary.totalOutflow,
+                                            currency = currency,
+                                            centerLabel = if (showIncomeDonut) "Total Masuk" else "Total Keluar",
+                                            donutSize = 132.dp,
+                                            maxLegendItems = if (expandAllCategories) breakdownItems.size else 4
+                                        )
+                                        if (breakdownItems.size > 4) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 6.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                TextButton(onClick = { expandAllCategories = !expandAllCategories }) {
+                                                    Text(
+                                                        text = if (expandAllCategories) "Tampilkan Lebih Ringkas" else "Lihat Semua (${breakdownItems.size} Kategori)",
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                DashboardInsightTab.BUDGET -> {
+                                    Column {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = "Pantauan Anggaran",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = uiState.budgetMonthLabel,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = flowColors.subtleText
+                                                )
+                                            }
+                                            TextButton(onClick = onOpenBudgets) {
+                                                Text("Atur", style = MaterialTheme.typography.labelLarge)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                        if (uiState.budgetProgress.isEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 18.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "Belum ada batas anggaran bulanan. Tekan Atur untuk menambahkan.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = flowColors.subtleText
+                                                )
+                                            }
+                                        } else {
+                                            val visibleBudgets = if (expandAllBudgets) {
+                                                uiState.budgetProgress
+                                            } else {
+                                                uiState.budgetProgress.take(3)
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                visibleBudgets.forEach { budgetItem ->
+                                                    BudgetProgressRow(
+                                                        item = budgetItem,
+                                                        currency = currency
+                                                    )
+                                                }
+                                            }
+                                            if (uiState.budgetProgress.size > 3) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = 6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    TextButton(onClick = { expandAllBudgets = !expandAllBudgets }) {
+                                                        Text(
+                                                            text = if (expandAllBudgets) "Ringkas" else "Lihat Semua (${uiState.budgetProgress.size} Anggaran)",
+                                                            style = MaterialTheme.typography.labelMedium
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            ) {
-                ExpenseDonutChart(
-                    items = if (showIncomeDonut) uiState.incomeBreakdown else uiState.expenseBreakdown,
-                    totalAmount = if (showIncomeDonut) uiState.summary.totalInflow else uiState.summary.totalOutflow,
-                    currency = currency,
-                    centerLabel = if (showIncomeDonut) "Total Masuk" else "Total Keluar"
-                )
             }
-        }
 
-        // Monthly Budget Progress Cards
-        if (uiState.budgetProgress.isNotEmpty()) {
+            // Compact Recent Transactions Card (latest 4 items)
             item {
                 DashboardSectionCard(
-                    title = "Pantauan Anggaran",
-                    subtitle = uiState.budgetMonthLabel,
+                    title = "Transaksi Terbaru",
+                    subtitle = uiState.activeBook?.name ?: "",
                     trailingAction = {
-                        TextButton(onClick = onOpenBudgets) {
-                            Text("Atur", style = MaterialTheme.typography.labelLarge)
+                        TextButton(
+                            onClick = onOpenAllHistory,
+                            modifier = Modifier.testTag("dashboard_see_all_history")
+                        ) {
+                            Text("Lihat Semua", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        uiState.budgetProgress.forEach { budgetItem ->
-                            BudgetProgressRow(
-                                item = budgetItem,
-                                currency = currency
+                    val visibleRecent = uiState.recentTransactions.take(4)
+                    if (visibleRecent.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Belum ada transaksi. Tekan tombol + untuk mulai mencatat!",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = flowColors.subtleText
                             )
                         }
-                    }
-                }
-            }
-        }
-
-        // Recent Transactions Card
-        item {
-            DashboardSectionCard(
-                title = "Transaksi Terbaru",
-                subtitle = uiState.activeBook?.name ?: "",
-                trailingAction = {
-                    TextButton(
-                        onClick = onOpenAllHistory,
-                        modifier = Modifier.testTag("dashboard_see_all_history")
-                    ) {
-                        Text("Lihat Semua", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            ) {
-                if (uiState.recentTransactions.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Belum ada transaksi. Tekan tombol + untuk mulai mencatat!",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = flowColors.subtleText
-                        )
-                    }
-                } else {
-                    Column {
-                        uiState.recentTransactions.forEachIndexed { index, txItem ->
-                            TransactionRowItem(
-                                item = txItem,
-                                currency = currency,
-                                onClick = { onTransactionClick(txItem) }
-                            )
-                            if (index < uiState.recentTransactions.lastIndex) {
-                                HorizontalDivider(
-                                    color = flowColors.cardBorder.copy(alpha = 0.7f),
-                                    modifier = Modifier.padding(horizontal = 12.dp)
+                    } else {
+                        Column {
+                            visibleRecent.forEachIndexed { index, txItem ->
+                                TransactionRowItem(
+                                    item = txItem,
+                                    currency = currency,
+                                    onClick = { onTransactionClick(txItem) }
                                 )
+                                if (index < visibleRecent.lastIndex) {
+                                    HorizontalDivider(
+                                        color = flowColors.cardBorder.copy(alpha = 0.7f),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -512,7 +661,7 @@ private fun HeroBalanceCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(gradient)
             .testTag("hero_balance_card")
     ) {
@@ -529,7 +678,7 @@ private fun HeroBalanceCard(
             )
         }
 
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -537,14 +686,14 @@ private fun HeroBalanceCard(
             ) {
                 Text(
                     text = "Saldo Saat Ini",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.82f)
                 )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = bookName,
@@ -555,7 +704,7 @@ private fun HeroBalanceCard(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
 
             Text(
                 text = FormatUtils.formatRupiah(currentBalance, currency = currency),
@@ -565,14 +714,14 @@ private fun HeroBalanceCard(
                 overflow = TextOverflow.Ellipsis
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black.copy(alpha = 0.18f))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -584,7 +733,8 @@ private fun HeroBalanceCard(
                     )
                     Text(
                         text = FormatUtils.formatCompactRupiah(openingBalance, currency),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                 }
@@ -596,7 +746,8 @@ private fun HeroBalanceCard(
                     )
                     Text(
                         text = "+${FormatUtils.formatCompactRupiah(allTimeInflow, currency)}",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                 }
@@ -608,7 +759,8 @@ private fun HeroBalanceCard(
                     )
                     Text(
                         text = "-${FormatUtils.formatCompactRupiah(allTimeOutflow, currency)}",
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                 }
@@ -618,60 +770,10 @@ private fun HeroBalanceCard(
 }
 
 @Composable
-private fun FlowMetricCard(
-    title: String,
-    amountText: String,
-    accentColor: Color,
-    containerColor: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier
-) {
-    val flowColors = LocalFlowColors.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, flowColors.cardBorder)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(containerColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = flowColors.subtleText,
-                    maxLines = 1
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = amountText,
-                style = MoneyMetricStyle,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun NetCashflowCard(
+private fun CompactPeriodSummaryCard(
     periodLabel: String,
+    totalInflow: Long,
+    totalOutflow: Long,
     netCashflow: Long,
     currency: String
 ) {
@@ -695,53 +797,142 @@ private fun NetCashflowCard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, flowColors.cardBorder)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(statusColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Inflow Column
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("metric_inflow_card")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(flowColors.inflowContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDownward,
+                                contentDescription = null,
+                                tint = flowColors.inflow,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Uang Masuk",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = flowColors.subtleText,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = FormatUtils.formatRupiah(totalInflow, currency = currency),
+                        style = MoneyMetricStyle,
+                        color = flowColors.inflow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                VerticalDivider(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .padding(horizontal = 10.dp),
+                    color = flowColors.cardBorder
+                )
+
+                // Outflow Column
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("metric_outflow_card")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(flowColors.outflowContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = null,
+                                tint = flowColors.outflow,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Uang Keluar",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = flowColors.subtleText,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = FormatUtils.formatRupiah(totalOutflow, currency = currency),
+                        style = MoneyMetricStyle,
+                        color = flowColors.outflow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.7f))
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SwapVert,
                     contentDescription = null,
                     tint = statusColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Arus Kas Bersih ($periodLabel)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = flowColors.subtleText
+                    text = "Bersih ($periodLabel):",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = flowColors.subtleText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = FormatUtils.formatRupiah(netCashflow, showPlusSign = true, currency = currency),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = statusColor
+                    color = statusColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(statusColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = statusBadge,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = statusColor
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(statusColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = statusBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor
+                    )
+                }
             }
         }
     }
@@ -767,7 +958,7 @@ private fun PeriodPill(
         modifier = Modifier.testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (icon != null) {
@@ -775,7 +966,7 @@ private fun PeriodPill(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (selected) MaterialTheme.colorScheme.onPrimary else flowColors.subtleText,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(5.dp))
             }
@@ -821,11 +1012,11 @@ fun DashboardSectionCard(
     val flowColors = LocalFlowColors.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, flowColors.cardBorder)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -849,7 +1040,7 @@ fun DashboardSectionCard(
                     trailingAction()
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             content()
         }
     }

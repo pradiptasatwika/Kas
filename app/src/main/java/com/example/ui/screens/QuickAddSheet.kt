@@ -96,6 +96,7 @@ fun QuickAddTransactionSheet(
     initialBookId: Long,
     inCategories: List<CategoryEntity>,
     outCategories: List<CategoryEntity>,
+    initialFlowType: String = FlowType.OUT,
     editingTransaction: TransactionEntity? = null,
     onImportReceipt: suspend (Uri) -> String?,
     onAddCategory: suspend (name: String, flowType: String, icon: String, color: String, monthlyBudget: Long?) -> Long?,
@@ -118,8 +119,8 @@ fun QuickAddTransactionSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    var flowType by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.flowType ?: FlowType.OUT)
+    var flowType by remember(editingTransaction, initialFlowType) {
+        mutableStateOf(editingTransaction?.flowType ?: initialFlowType)
     }
     var amount by remember(editingTransaction) {
         mutableLongStateOf(editingTransaction?.amount ?: 0L)
@@ -128,7 +129,7 @@ fun QuickAddTransactionSheet(
         mutableLongStateOf(editingTransaction?.bookId ?: initialBookId)
     }
     val visibleCategories = if (flowType == FlowType.IN) inCategories else outCategories
-    var selectedCategoryId by remember(editingTransaction) {
+    var selectedCategoryId by remember(editingTransaction, initialFlowType) {
         mutableLongStateOf(editingTransaction?.categoryId ?: visibleCategories.firstOrNull()?.id ?: 0L)
     }
     var txDate by remember(editingTransaction) {

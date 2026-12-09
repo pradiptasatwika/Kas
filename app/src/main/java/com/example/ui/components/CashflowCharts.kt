@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.domain.BudgetProgressItem
 import com.example.domain.CategoryBreakdownItem
@@ -155,7 +156,8 @@ fun InOutComparisonBar(
 @Composable
 fun DailyCashflowBarChart(
     points: List<DailyFlowPoint>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    chartHeight: Dp = 112.dp
 ) {
     val flowColors = LocalFlowColors.current
     val gridColor = flowColors.cardBorder
@@ -164,7 +166,7 @@ fun DailyCashflowBarChart(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .height(100.dp),
+                .height(84.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -182,7 +184,7 @@ fun DailyCashflowBarChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(112.dp)
+                .height(chartHeight)
                 .padding(horizontal = 4.dp)
         ) {
             val h = size.height
@@ -256,7 +258,9 @@ fun ExpenseDonutChart(
     totalAmount: Long,
     currency: String,
     centerLabel: String = "Total Keluar",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    donutSize: Dp = 160.dp,
+    maxLegendItems: Int = 6
 ) {
     val flowColors = LocalFlowColors.current
     val trackColor = flowColors.cardBorder
@@ -265,11 +269,11 @@ fun ExpenseDonutChart(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 20.dp),
+                .padding(vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Belum ada pengeluaran tercatat di periode ini",
+                text = "Belum ada data tercatat di periode ini",
                 style = MaterialTheme.typography.bodyMedium,
                 color = flowColors.subtleText
             )
@@ -287,11 +291,11 @@ fun ExpenseDonutChart(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(176.dp),
+                .height(donutSize + 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(160.dp)) {
-                val strokeWidth = 24.dp.toPx()
+            Canvas(modifier = Modifier.size(donutSize)) {
+                val strokeWidth = if (donutSize <= 140.dp) 20.dp.toPx() else 24.dp.toPx()
                 val inset = strokeWidth / 2f
                 val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
                 val topLeft = Offset(inset, inset)
@@ -341,10 +345,10 @@ fun ExpenseDonutChart(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items.take(6).forEach { item ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.take(maxLegendItems).forEach { item ->
                 val catColor = CategoryVisuals.parseColor(item.category.color)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

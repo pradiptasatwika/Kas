@@ -4,6 +4,20 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.1] - 2026-12-09
+
+### Ditambahkan
+- **Widget Home Screen (KasFlo Catat Cepat)**: menampilkan buku kas aktif, saldo terkini, ringkasan uang masuk/keluar bulan ini yang otomatis tersinkronisasi, tombol segarkan manual, serta tombol instan **+ Masuk** dan **- Keluar** untuk langsung membuka form Catat Cepat (melewati splash screen).
+- **Tombol Pasang Widget 1-Sentuhan**: tersedia di menu *Data → Widget Layar Utama* untuk langsung memasang widget ke home screen Android.
+- **Indikator Status Build Release/Debug di CI**: workflow GitHub Actions kini menampilkan tabel ringkasan status tanda tangan APK (`RELEASE` vs `DEBUG`), SHA-256, dan detail sertifikat di Job Summary serta catatan rilis GitHub.
+
+### Diubah
+- **Card Saldo Saat Ini Fixed di Atas**: header dan kartu Saldo Saat Ini kini tetap menempel saat halaman Ringkasan digulir ke bawah.
+- **Tata Letak Ringkasan Lebih Padat & Ringkas**: metrik Uang Masuk, Uang Keluar, dan Arus Kas Bersih digabung ke dalam 1 kartu ringkas; bagian **Tren**, **Komposisi**, dan **Anggaran** disatukan menjadi 1 kartu bertab dengan opsi *Lihat Semua / Ringkas*; serta daftar Transaksi Terbaru diringkas menjadi 4 entri terakhir.
+
+### Diperbaiki
+- Menyesuaikan konfigurasi unit test Robolectric (`@Config(sdk = [34])`, nama aplikasi `"KasFlo"`) dan menaikkan JDK workflow GitHub Actions ke **JDK 21** agar pipeline build & auto-release berjalan lancar.
+
 ## [1.0] - 2026-12-08
 
 ### Ditambahkan

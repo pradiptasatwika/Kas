@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.local.AppPreferences
+import com.example.data.local.FlowType
 import com.example.data.local.InOutFlowDatabase
 import com.example.data.local.ReceiptStorage
 import com.example.data.local.TransactionEntity
@@ -82,24 +84,45 @@ import com.example.ui.screens.KasFloSplashScreen
 import com.example.ui.screens.QuickAddTransactionSheet
 import com.example.ui.screens.SettingsDataScreen
 import com.example.ui.theme.InOutFlowTheme
+import com.example.widget.KasFloWidgetProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+
+private data class WidgetQuickAddRequest(
+    val token: Long,
+    val flowType: String
+)
 
 class MainActivity : ComponentActivity() {
+    private val widgetQuickAddRequest = MutableStateFlow<WidgetQuickAddRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleWidgetIntent(intent)
 
         val database = InOutFlowDatabase.getInstance(applicationContext)
         val preferences = AppPreferences(applicationContext)
         val receiptStorage = ReceiptStorage(applicationContext)
         val repository = InOutFlowRepository(database, preferences, receiptStorage)
         val updateManager = InAppUpdateManager(applicationContext)
-        val factory = KasFloViewModel.Factory(repository, updateManager)
+        val factory = KasFloViewModel.Factory(
+            repository = repository,
+            updateManager = updateManager,
+            onWidgetDataChanged = { KasFloWidgetProvider.requestRefreshAll(applicationContext) }
+        )
 
         setContent {
             val viewModel: KasFloViewModel = viewModel(factory = factory)
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            var splashTimerDone by rememberSaveable { mutableStateOf(false) }
+            val pendingWidgetRequest by widgetQuickAddRequest.collectAsStateWithLifecycle()
+            var splashTimerDone by rememberSaveable { mutableStateOf(pendingWidgetRequest != null) }
+
+            LaunchedEffect(pendingWidgetRequest) {
+                if (pendingWidgetRequest != null) {
+                    splashTimerDone = true
+                }
+            }
 
             LaunchedEffect(Unit) {
                 if (!splashTimerDone) {
@@ -108,7 +131,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val showSplash = !splashTimerDone || uiState.isLoading
+            val showSplash = (!splashTimerDone && pendingWidgetRequest == null) || uiState.isLoading
 
             InOutFlowTheme(themeMode = uiState.themeMode) {
                 Crossfade(
@@ -119,10 +142,32 @@ class MainActivity : ComponentActivity() {
                     if (isSplashing) {
                         KasFloSplashScreen()
                     } else {
-                        KasFloAppRoot(viewModel = viewModel)
+                        KasFloAppRoot(
+                            viewModel = viewModel,
+                            widgetQuickAddRequest = pendingWidgetRequest,
+                            onConsumeWidgetQuickAdd = { widgetQuickAddRequest.value = null }
+                        )
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        if (intent?.action == KasFloWidgetProvider.ACTION_WIDGET_QUICK_ADD) {
+            val rawFlow = intent.getStringExtra(KasFloWidgetProvider.EXTRA_QUICK_ADD_FLOW) ?: FlowType.OUT
+            val normalizedFlow = if (rawFlow == FlowType.IN) FlowType.IN else FlowType.OUT
+            widgetQuickAddRequest.value = WidgetQuickAddRequest(
+                token = System.nanoTime(),
+                flowType = normalizedFlow
+            )
+            intent.action = Intent.ACTION_MAIN
         }
     }
 }
@@ -142,7 +187,11 @@ private val navDestinations = listOf(
 )
 
 @Composable
-private fun KasFloAppRoot(viewModel: KasFloViewModel) {
+private fun KasFloAppRoot(
+    viewModel: KasFloViewModel,
+    widgetQuickAddRequest: WidgetQuickAddRequest?,
+    onConsumeWidgetQuickAdd: () -> Unit
+) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
@@ -173,10 +222,20 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
     var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
     var manageInitialSubTab by rememberSaveable { mutableIntStateOf(0) }
     var showQuickAdd by remember { mutableStateOf(false) }
+    var quickAddInitialFlow by remember { mutableStateOf(FlowType.OUT) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var inspectingTransaction by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showQuickCreateBook by remember { mutableStateOf(false) }
+
+    LaunchedEffect(widgetQuickAddRequest, uiState.activeBooks) {
+        if (widgetQuickAddRequest != null && uiState.activeBooks.isNotEmpty()) {
+            editingTransaction = null
+            quickAddInitialFlow = widgetQuickAddRequest.flowType
+            showQuickAdd = true
+            onConsumeWidgetQuickAdd()
+        }
+    }
 
     LaunchedEffect(snackbarMessage) {
         val msg = snackbarMessage
@@ -204,6 +263,7 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
                     FloatingActionButton(
                         onClick = {
                             editingTransaction = null
+                            quickAddInitialFlow = FlowType.OUT
                             showQuickAdd = true
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -269,6 +329,7 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
                         ExtendedFloatingActionButton(
                             onClick = {
                                 editingTransaction = null
+                                quickAddInitialFlow = FlowType.OUT
                                 showQuickAdd = true
                             },
                             icon = {
@@ -350,6 +411,14 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
                                     pendingRestore = pendingRestore,
                                     restoreError = restoreError,
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
+                                    onPinHomeWidget = {
+                                        val requested = KasFloWidgetProvider.requestPinWidget(context)
+                                        if (requested) {
+                                            viewModel.showMessage("Konfirmasi penambahan widget KasFlo di layar utama.")
+                                        } else {
+                                            viewModel.showMessage("Tahan layar utama → pilih Widget → cari 'KasFlo Catat Cepat'.")
+                                        }
+                                    },
                                     onCheckForUpdates = { viewModel.checkForUpdates() },
                                     onExportCsv = { uri, activeOnly ->
                                         viewModel.exportCsvToUri(context.contentResolver, uri, activeOnly)
@@ -380,6 +449,7 @@ private fun KasFloAppRoot(viewModel: KasFloViewModel) {
             initialBookId = uiState.activeBook?.id ?: uiState.activeBooks.first().book.id,
             inCategories = uiState.inCategories,
             outCategories = uiState.outCategories,
+            initialFlowType = quickAddInitialFlow,
             editingTransaction = editingTransaction,
             onImportReceipt = { uri -> viewModel.importReceiptImage(uri) },
             onAddCategory = { name, flow, icon, color, budget ->

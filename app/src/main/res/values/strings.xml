@@ -26,4 +26,12 @@
     <string name="cd_delete">Hapus</string>
     <string name="cd_archive">Arsipkan</string>
     <string name="cd_unarchive">Aktifkan kembali</string>
+    <string name="widget_name">KasFlo Catat Cepat</string>
+    <string name="widget_description">Lihat saldo aktif dan catat uang masuk atau keluar langsung dari layar utama.</string>
+    <string name="widget_balance_label">Saldo Aktif</string>
+    <string name="widget_month_label">Bulan Ini</string>
+    <string name="widget_action_in">+ Masuk</string>
+    <string name="widget_action_out">- Keluar</string>
+    <string name="cd_widget_refresh">Segarkan saldo widget</string>
+    <string name="cd_widget_logo">Logo KasFlo</string>
 </resources>

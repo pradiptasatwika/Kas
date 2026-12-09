@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ fun SettingsDataScreen(
     pendingRestore: BackupPayload?,
     restoreError: String?,
     onSelectThemeMode: (ThemeMode) -> Unit,
+    onPinHomeWidget: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onExportCsv: (Uri, Boolean) -> Unit,
     onExportJson: (Uri) -> Unit,
@@ -169,6 +171,23 @@ fun SettingsDataScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Home Screen Quick-Add Widget Card
+        item {
+            DashboardSectionCard(
+                title = "Widget Layar Utama",
+                subtitle = "Catat uang masuk/keluar langsung dari home screen"
+            ) {
+                ActionTileButton(
+                    icon = Icons.Rounded.Widgets,
+                    title = "Pasang Widget KasFlo Catat Cepat",
+                    subtitle = "Tampilkan saldo aktif + tombol instan + Masuk & - Keluar",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    onClick = onPinHomeWidget,
+                    testTag = "pin_home_widget_button"
+                )
             }
         }
 

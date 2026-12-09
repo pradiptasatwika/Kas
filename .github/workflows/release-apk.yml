@@ -50,6 +50,7 @@ jobs:
         id: meta
         run: |
           VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=\s*([0-9]+).*/\1/')
           if [ -n "${{ github.event.inputs.tag_name }}" ]; then
             TAG="${{ github.event.inputs.tag_name }}"
           elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
@@ -58,8 +59,9 @@ jobs:
             TAG="v${VERSION_NAME}"
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: ${TAG} (versionName=${VERSION_NAME}) for ${GITHUB_REPO_URL}"
+          echo "Resolved release tag: ${TAG} (versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}) for ${GITHUB_REPO_URL}"
 
       - name: Decode Release Keystore from Repository Secrets
         id: signing
@@ -70,10 +72,16 @@ jobs:
           KEY_ALIAS_NAME: ${{ secrets.KEY_ALIAS }}
         run: |
           if [ -n "${SIGNING_KEY_B64}" ] && [ -n "${KEYSTORE_PASS}" ] && [ -n "${KEY_PASS}" ]; then
-            echo "${SIGNING_KEY_B64}" | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
+            printf '%s' "${SIGNING_KEY_B64}" | tr -d '[:space:]' | base64 -d > "${GITHUB_WORKSPACE}/my-upload-key.jks"
 
-            # Normalize alias in runner's temporary keystore copy to 'upload' if KEY_ALIAS differs
-            if [ -n "${KEY_ALIAS_NAME}" ] && [ "${KEY_ALIAS_NAME}" != "upload" ]; then
+            if [ ! -s "${GITHUB_WORKSPACE}/my-upload-key.jks" ]; then
+              echo "::error::Gagal mendekode SIGNING_KEY_BASE64 menjadi file keystore yang valid."
+              exit 1
+            fi
+
+            # Normalize alias in runner's temporary keystore copy to 'upload' if KEY_ALIAS differs (case-insensitive)
+            LOWER_ALIAS=$(printf '%s' "${KEY_ALIAS_NAME}" | tr '[:upper:]' '[:lower:]')
+            if [ -n "${KEY_ALIAS_NAME}" ] && [ "${LOWER_ALIAS}" != "upload" ]; then
               keytool -changealias \
                 -keystore "${GITHUB_WORKSPACE}/my-upload-key.jks" \
                 -storepass "${KEYSTORE_PASS}" \
@@ -82,17 +90,30 @@ jobs:
                 -keypass "${KEY_PASS}"
             fi
 
+            # Verify keystore can be opened with provided credentials
+            keytool -list \
+              -keystore "${GITHUB_WORKSPACE}/my-upload-key.jks" \
+              -storepass "${KEYSTORE_PASS}" \
+              -alias "upload" > /dev/null
+
             echo "has_release_key=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore restored from GitHub Secrets (SIGNING_KEY_BASE64)."
+            echo "build_type=RELEASE (Signed)" >> "$GITHUB_OUTPUT"
+            echo "=============================================="
+            echo "  BUILD MODE : RELEASE (Signed Keystore)      "
+            echo "=============================================="
           else
             echo "has_release_key=false" >> "$GITHUB_OUTPUT"
+            echo "build_type=DEBUG (Fallback)" >> "$GITHUB_OUTPUT"
+            echo "=============================================="
+            echo "  BUILD MODE : DEBUG (Fallback - No Secrets)  "
+            echo "=============================================="
             echo "::warning::SIGNING_KEY_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD belum lengkap. Workflow akan membuild Debug APK sebagai fallback."
           fi
 
       - name: Restore Debug Keystore for Unit Tests
         run: |
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
           fi
 
       - name: Run Unit Tests
@@ -110,32 +131,98 @@ jobs:
         if: steps.signing.outputs.has_release_key != 'true'
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Prepare Release Artifacts & Verify Fingerprint
+      - name: Prepare Release Artifacts & Verify Build Type
         id: artifacts
         run: |
           mkdir -p release-artifacts
           TAG="${{ steps.meta.outputs.tag }}"
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          VERSION_CODE="${{ steps.meta.outputs.version_code }}"
+
           if [ "${{ steps.signing.outputs.has_release_key }}" = "true" ]; then
             RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
             FINAL_NAME="KasFlo-${TAG}.apk"
+            BUILD_BADGE="RELEASE (Signed)"
           else
             RAW_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
             FINAL_NAME="KasFlo-${TAG}-debug.apk"
+            BUILD_BADGE="DEBUG (Fallback)"
           fi
 
           if [ -z "${RAW_APK}" ] || [ ! -f "${RAW_APK}" ]; then
-            echo "Error: APK output tidak ditemukan!"
+            echo "::error::APK output tidak ditemukan!"
             exit 1
           fi
 
           cp "${RAW_APK}" "release-artifacts/${FINAL_NAME}"
           (cd release-artifacts && sha256sum "${FINAL_NAME}" > SHA256SUMS.txt)
+          APK_SHA256=$(awk '{print $1}' release-artifacts/SHA256SUMS.txt)
+          APK_SIZE=$(du -h "release-artifacts/${FINAL_NAME}" | awk '{print $1}')
 
-          echo "=== APK Signing Certificate Fingerprint ==="
-          keytool -printcert -jarfile "release-artifacts/${FINAL_NAME}" | grep -E "Owner:|SHA1:|SHA256:" || true
+          APKSIGNER_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "${APKSIGNER_BIN}" ] && [ -x "${APKSIGNER_BIN}" ]; then
+            CERT_INFO=$("${APKSIGNER_BIN}" verify --print-certs "release-artifacts/${FINAL_NAME}" 2>/dev/null || true)
+            CERT_OWNER=$(printf '%s\n' "${CERT_INFO}" | grep -m 1 "certificate DN:" | sed 's/^[[:space:]]*//' || echo "Signer DN: N/A")
+            CERT_SHA256=$(printf '%s\n' "${CERT_INFO}" | grep -m 1 "SHA-256 digest:" | sed 's/^[[:space:]]*//' || echo "Cert SHA-256: N/A")
+          else
+            CERT_INFO=$(keytool -printcert -jarfile "release-artifacts/${FINAL_NAME}" 2>/dev/null || true)
+            CERT_OWNER=$(printf '%s\n' "${CERT_INFO}" | grep -m 1 "Owner:" | sed 's/^[[:space:]]*//' || echo "Owner: N/A")
+            CERT_SHA256=$(printf '%s\n' "${CERT_INFO}" | grep -m 1 "SHA256:" | sed 's/^[[:space:]]*//' || echo "SHA256: N/A")
+          fi
+
+          # Cross-check certificate to verify whether APK is truly signed with release key or Android Debug key
+          if printf '%s' "${CERT_OWNER}" | grep -qi "Android Debug"; then
+            ACTUAL_SIGN_TYPE="DEBUG (Android Debug Certificate)"
+          elif [ "${{ steps.signing.outputs.has_release_key }}" = "true" ]; then
+            ACTUAL_SIGN_TYPE="RELEASE (Custom Signing Key)"
+          else
+            ACTUAL_SIGN_TYPE="DEBUG (Fallback Build)"
+          fi
+
+          echo "============================================================"
+          echo "  KasFlo APK Build Verification"
+          echo "  Jenis Build    : ${BUILD_BADGE}"
+          echo "  Sertifikat APK : ${ACTUAL_SIGN_TYPE}"
+          echo "  File APK       : ${FINAL_NAME} (${APK_SIZE})"
+          echo "  Versi          : v${VERSION_NAME} (versionCode ${VERSION_CODE})"
+          echo "  APK SHA-256    : ${APK_SHA256}"
+          echo "  ${CERT_OWNER}"
+          echo "  ${CERT_SHA256}"
+          echo "============================================================"
+
+          # Write Job Summary visible directly on GitHub Actions workflow run page
+          {
+            echo "## 📦 Ringkasan Build KasFlo ${TAG}"
+            echo ""
+            echo "| Parameter | Nilai |"
+            echo "|---|---|"
+            echo "| **Jenis Build** | **${BUILD_BADGE}** |"
+            echo "| **Status Tanda Tangan** | ${ACTUAL_SIGN_TYPE} |"
+            echo "| **Versi Aplikasi** | \`${VERSION_NAME}\` (versionCode \`${VERSION_CODE}\`) |"
+            echo "| **File APK** | \`${FINAL_NAME}\` (${APK_SIZE}) |"
+            echo "| **SHA-256 APK** | \`${APK_SHA256}\` |"
+            echo "| **Sertifikat** | \`${CERT_OWNER}\` |"
+            echo "| **Fingerprint** | \`${CERT_SHA256}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Compose release notes with build type indicator without modifying repo WHATSNEW.md
+          if [ -f WHATSNEW.md ]; then
+            cp WHATSNEW.md release-artifacts/RELEASE_BODY.md
+          else
+            echo "## KasFlo ${TAG}" > release-artifacts/RELEASE_BODY.md
+          fi
+          {
+            echo ""
+            echo "---"
+            echo "### Info Build"
+            echo "- **Jenis APK:** ${BUILD_BADGE} (${ACTUAL_SIGN_TYPE})"
+            echo "- **File:** \`${FINAL_NAME}\` (${APK_SIZE})"
+            echo "- **SHA-256:** \`${APK_SHA256}\`"
+          } >> release-artifacts/RELEASE_BODY.md
 
           echo "apk_path=release-artifacts/${FINAL_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${FINAL_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_badge=${BUILD_BADGE}" >> "$GITHUB_OUTPUT"
 
       - name: Cleanup Keystore from Runner
         if: always()
@@ -155,7 +242,7 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: KasFlo ${{ steps.meta.outputs.tag }}
-          body_path: WHATSNEW.md
+          body_path: release-artifacts/RELEASE_BODY.md
           draft: false
           prerelease: false
           make_latest: true

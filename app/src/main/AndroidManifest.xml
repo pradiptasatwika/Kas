@@ -19,6 +19,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -40,6 +41,18 @@
         <receiver
             android:name=".data.update.UpdateInstallResultReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.KasFloWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kasflo_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

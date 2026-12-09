@@ -96,7 +96,8 @@ private data class RawDataBundle(
 
 class KasFloViewModel(
     private val repository: InOutFlowRepository,
-    private val updateManager: InAppUpdateManager
+    private val updateManager: InAppUpdateManager,
+    private val onWidgetDataChanged: () -> Unit = {}
 ) : ViewModel() {
 
     private val _periodFilter = MutableStateFlow<PeriodFilter>(PeriodFilter.ThisMonth)
@@ -137,6 +138,7 @@ class KasFloViewModel(
         viewModelScope.launch {
             repository.ensureInitialized()
             _isInitialized.value = true
+            onWidgetDataChanged()
 
             // Automatically clean up leftover installer APK after self-update
             val cleanedNotice = withContext(Dispatchers.IO) {
@@ -363,7 +365,10 @@ class KasFloViewModel(
     }
 
     fun selectBook(bookId: Long) {
-        viewModelScope.launch { repository.setActiveBookId(bookId) }
+        viewModelScope.launch {
+            repository.setActiveBookId(bookId)
+            onWidgetDataChanged()
+        }
     }
 
     fun setPeriodFilter(filter: PeriodFilter) {
@@ -438,6 +443,7 @@ class KasFloViewModel(
             } else {
                 if (flowType == FlowType.IN) "Uang masuk berhasil dicatat" else "Uang keluar berhasil dicatat"
             }
+            onWidgetDataChanged()
             showMessage(msg)
         }
     }
@@ -445,6 +451,7 @@ class KasFloViewModel(
     fun deleteTransaction(transaction: TransactionEntity) {
         viewModelScope.launch {
             repository.deleteTransaction(transaction)
+            onWidgetDataChanged()
             showMessage("Transaksi dihapus")
         }
     }
@@ -457,6 +464,7 @@ class KasFloViewModel(
         }
         viewModelScope.launch {
             repository.addBook(name, openingBalance, currency)
+            onWidgetDataChanged()
             showMessage("Buku kas '$name' ditambahkan")
         }
     }
@@ -468,6 +476,7 @@ class KasFloViewModel(
         }
         viewModelScope.launch {
             repository.updateBook(book)
+            onWidgetDataChanged()
             showMessage("Buku kas '${book.name}' diperbarui")
         }
     }
@@ -476,6 +485,7 @@ class KasFloViewModel(
         viewModelScope.launch {
             val res = repository.setBookArchived(book.id, archived)
             res.onSuccess {
+                onWidgetDataChanged()
                 showMessage(if (archived) "Buku '${book.name}' diarsipkan" else "Buku '${book.name}' diaktifkan kembali")
             }.onFailure { err ->
                 showMessage(err.message ?: "Gagal mengubah status arsip buku.")
@@ -603,6 +613,7 @@ class KasFloViewModel(
             try {
                 repository.applyValidatedBackup(payload)
                 _pendingRestore.value = null
+                onWidgetDataChanged()
                 showMessage("Restore selesai: ${payload.books.size} buku, ${payload.transactions.size} transaksi")
             } catch (e: Exception) {
                 _pendingRestore.value = null
@@ -620,6 +631,7 @@ class KasFloViewModel(
         viewModelScope.launch {
             repository.seedSampleData()
             _periodFilter.value = PeriodFilter.ThisMonth
+            onWidgetDataChanged()
             showMessage("Data contoh berhasil dimuat ulang")
         }
     }
@@ -628,6 +640,7 @@ class KasFloViewModel(
         viewModelScope.launch {
             repository.resetToEmptyWorkspace()
             _periodFilter.value = PeriodFilter.ThisMonth
+            onWidgetDataChanged()
             showMessage("Semua transaksi dihapus. Buku Kas Harian siap dipakai!")
         }
     }
@@ -792,11 +805,12 @@ class KasFloViewModel(
 
     class Factory(
         private val repository: InOutFlowRepository,
-        private val updateManager: InAppUpdateManager
+        private val updateManager: InAppUpdateManager,
+        private val onWidgetDataChanged: () -> Unit = {}
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return KasFloViewModel(repository, updateManager) as T
+            return KasFloViewModel(repository, updateManager, onWidgetDataChanged) as T
         }
     }
 }
