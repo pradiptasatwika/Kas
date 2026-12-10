@@ -70,6 +70,7 @@ import com.example.ui.components.BudgetProgressRow
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyRowStyle
+import com.example.ui.theme.tr
 import com.example.util.FormatUtils
 
 @Composable
@@ -108,12 +109,15 @@ fun BooksAndCategoriesScreen(
     ) {
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Buku Kas & Kategori",
+            text = tr("Buku Kas & Kategori", "Cash Books & Categories"),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
         Text(
-            text = "Pisahkan pos keuangan dan atur batas anggaran bulanan",
+            text = tr(
+                "Pisahkan pos keuangan dan atur batas anggaran bulanan",
+                "Organize your cash accounts and manage monthly budgets"
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText
         )
@@ -129,7 +133,7 @@ fun BooksAndCategoriesScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             SubTabPill(
-                label = "Buku Kas (${uiState.activeBooks.size})",
+                label = tr("Buku Kas (${uiState.activeBooks.size})", "Cash Books (${uiState.activeBooks.size})"),
                 selected = selectedSubTab == 0,
                 onClick = { selectedSubTab = 0 },
                 modifier = Modifier
@@ -137,7 +141,7 @@ fun BooksAndCategoriesScreen(
                     .testTag("manage_tab_books")
             )
             SubTabPill(
-                label = "Kategori & Anggaran",
+                label = tr("Kategori & Anggaran", "Categories & Budgets"),
                 selected = selectedSubTab == 1,
                 onClick = { selectedSubTab = 1 },
                 modifier = Modifier
@@ -165,7 +169,7 @@ fun BooksAndCategoriesScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Tambah Buku Kas Baru")
+                        Text(tr("Tambah Buku Kas Baru", "Add New Cash Book"))
                     }
                 }
 
@@ -184,7 +188,10 @@ fun BooksAndCategoriesScreen(
                     item {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Buku Diarsipkan (${uiState.archivedBooks.size})",
+                            text = tr(
+                                "Buku Diarsipkan (${uiState.archivedBooks.size})",
+                                "Archived Books (${uiState.archivedBooks.size})"
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             color = flowColors.subtleText
                         )
@@ -216,7 +223,7 @@ fun BooksAndCategoriesScreen(
                     modifier = Modifier.testTag("cat_filter_out")
                 ) {
                     Text(
-                        text = "Uang Keluar (${uiState.outCategories.size})",
+                        text = tr("Uang Keluar (${uiState.outCategories.size})", "Expense (${uiState.outCategories.size})"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (categoryFlowTab == FlowType.OUT) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -231,7 +238,7 @@ fun BooksAndCategoriesScreen(
                     modifier = Modifier.testTag("cat_filter_in")
                 ) {
                     Text(
-                        text = "Uang Masuk (${uiState.inCategories.size})",
+                        text = tr("Uang Masuk (${uiState.inCategories.size})", "Income (${uiState.inCategories.size})"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (categoryFlowTab == FlowType.IN) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -261,8 +268,8 @@ fun BooksAndCategoriesScreen(
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (categoryFlowTab == FlowType.OUT) "Tambah Kategori Pengeluaran"
-                            else "Tambah Kategori Pemasukan"
+                            if (categoryFlowTab == FlowType.OUT) tr("Tambah Kategori Pengeluaran", "Add Expense Category")
+                            else tr("Tambah Kategori Pemasukan", "Add Income Category")
                         )
                     }
                 }
@@ -306,12 +313,15 @@ fun BooksAndCategoriesScreen(
                                     Text(
                                         text = if (cat.flowType == FlowType.OUT) {
                                             if ((cat.monthlyBudget ?: 0L) > 0L) {
-                                                "Anggaran: ${FormatUtils.formatRupiah(cat.monthlyBudget!!, currency = currency)}/bln"
+                                                tr(
+                                                    "Anggaran: ${FormatUtils.formatRupiah(cat.monthlyBudget!!, currency = currency)}/bln",
+                                                    "Budget: ${FormatUtils.formatRupiah(cat.monthlyBudget!!, currency = currency)}/mo"
+                                                )
                                             } else {
-                                                "Belum ada batas anggaran bulanan"
+                                                tr("Belum ada batas anggaran bulanan", "No monthly budget limit")
                                             }
                                         } else {
-                                            "Kategori Uang Masuk"
+                                            tr("Kategori Uang Masuk", "Income Category")
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = flowColors.subtleText
@@ -409,8 +419,15 @@ fun BooksAndCategoriesScreen(
         val cat = deletingCategory!!
         AlertDialog(
             onDismissRequest = { deletingCategory = null },
-            title = { Text("Hapus Kategori?") },
-            text = { Text("Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.") },
+            title = { Text(tr("Hapus Kategori?", "Delete Category?")) },
+            text = {
+                Text(
+                    tr(
+                        "Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.",
+                        "Category '${cat.name}' will be deleted if not used by any transaction."
+                    )
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -419,12 +436,12 @@ fun BooksAndCategoriesScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
                 ) {
-                    Text("Hapus")
+                    Text(tr("Hapus", "Delete"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingCategory = null }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -490,7 +507,7 @@ private fun BookCardItem(
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "Aktif",
+                                    text = tr("Aktif", "Active"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
@@ -499,9 +516,15 @@ private fun BookCardItem(
                     }
                     Text(
                         text = if (hideBalance) {
-                            "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatMaskedRupiah(book.currency, dots = 5)}"
+                            tr(
+                                "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatMaskedRupiah(book.currency, dots = 5)}",
+                                "${stats.transactionCount} tx • Opening ${FormatUtils.formatMaskedRupiah(book.currency, dots = 5)}"
+                            )
                         } else {
-                            "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatCompactRupiah(book.openingBalance, book.currency)}"
+                            tr(
+                                "${stats.transactionCount} transaksi • Saldo awal ${FormatUtils.formatCompactRupiah(book.openingBalance, book.currency)}",
+                                "${stats.transactionCount} tx • Opening ${FormatUtils.formatCompactRupiah(book.openingBalance, book.currency)}"
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText
@@ -529,7 +552,7 @@ private fun BookCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Saldo Saat Ini",
+                    text = tr("Saldo Saat Ini", "Current Balance"),
                     style = MaterialTheme.typography.labelMedium,
                     color = flowColors.subtleText
                 )
@@ -584,14 +607,14 @@ fun BookFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialBook != null) "Ubah Buku Kas" else "Buku Kas Baru") },
+        title = { Text(if (initialBook != null) tr("Ubah Buku Kas", "Edit Cash Book") else tr("Buku Kas Baru", "New Cash Book")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama Buku Kas") },
-                    placeholder = { Text("Misal: Kas Harian, Tabungan, Project") },
+                    label = { Text(tr("Nama Buku Kas", "Cash Book Name")) },
+                    placeholder = { Text(tr("Misal: Kas Harian, Tabungan, Project", "e.g., Daily Cash, Savings, Project")) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -601,7 +624,7 @@ fun BookFormDialog(
                 OutlinedTextField(
                     value = if (openingBalance == 0L) "" else FormatUtils.formatPlainInteger(openingBalance),
                     onValueChange = { openingBalance = FormatUtils.parseIntegerDigits(it) },
-                    label = { Text("Saldo Awal (bilangan bulat)") },
+                    label = { Text(tr("Saldo Awal (bilangan bulat)", "Opening Balance (whole number)")) },
                     prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
                     placeholder = { Text("0") },
                     singleLine = true,
@@ -612,7 +635,7 @@ fun BookFormDialog(
                         .testTag("book_opening_balance_input")
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Mata Uang", style = MaterialTheme.typography.labelMedium)
+                    Text(tr("Mata Uang", "Currency"), style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         currencies.forEach { code ->
                             val selected = currency == code
@@ -645,12 +668,12 @@ fun BookFormDialog(
                 enabled = name.isNotBlank(),
                 modifier = Modifier.testTag("save_book_confirm")
             ) {
-                Text("Simpan")
+                Text(tr("Simpan", "Save"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal")
+                Text(tr("Batal", "Cancel"))
             }
         }
     )
@@ -676,9 +699,9 @@ fun CategoryFormDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                if (initialCategory != null) "Ubah Kategori"
-                else if (flowType == FlowType.OUT) "Kategori Keluar Baru"
-                else "Kategori Masuk Baru"
+                if (initialCategory != null) tr("Ubah Kategori", "Edit Category")
+                else if (flowType == FlowType.OUT) tr("Kategori Keluar Baru", "New Expense Category")
+                else tr("Kategori Masuk Baru", "New Income Category")
             )
         },
         text = {
@@ -689,8 +712,8 @@ fun CategoryFormDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama Kategori") },
-                    placeholder = { Text("Misal: Kopi, Gaji, Investasi") },
+                    label = { Text(tr("Nama Kategori", "Category Name")) },
+                    placeholder = { Text(tr("Misal: Kopi, Gaji, Investasi", "e.g., Coffee, Salary, Investments")) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -702,9 +725,9 @@ fun CategoryFormDialog(
                     OutlinedTextField(
                         value = if (monthlyBudget == 0L) "" else FormatUtils.formatPlainInteger(monthlyBudget),
                         onValueChange = { monthlyBudget = FormatUtils.parseIntegerDigits(it) },
-                        label = { Text("Batas Anggaran Bulanan (opsional)") },
+                        label = { Text(tr("Batas Anggaran Bulanan (opsional)", "Monthly Budget Limit (optional)")) },
                         prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
-                        placeholder = { Text("Kosongkan jika tanpa batas") },
+                        placeholder = { Text(tr("Kosongkan jika tanpa batas", "Leave blank for no limit")) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         shape = RoundedCornerShape(14.dp),
@@ -714,7 +737,7 @@ fun CategoryFormDialog(
                     )
                 }
 
-                Text("Pilih Warna", style = MaterialTheme.typography.labelMedium)
+                Text(tr("Pilih Warna", "Pick Color"), style = MaterialTheme.typography.labelMedium)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -738,7 +761,7 @@ fun CategoryFormDialog(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Dipilih",
+                                    contentDescription = tr("Dipilih", "Selected"),
                                     tint = Color.White,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -747,7 +770,7 @@ fun CategoryFormDialog(
                     }
                 }
 
-                Text("Pilih Ikon", style = MaterialTheme.typography.labelMedium)
+                Text(tr("Pilih Ikon", "Pick Icon"), style = MaterialTheme.typography.labelMedium)
                 val previewColor = CategoryVisuals.parseColor(selectedColor)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -796,7 +819,7 @@ fun CategoryFormDialog(
                 enabled = name.isNotBlank(),
                 modifier = Modifier.testTag("save_category_confirm")
             ) {
-                Text("Simpan")
+                Text(tr("Simpan", "Save"))
             }
         },
         dismissButton = {
@@ -809,11 +832,11 @@ fun CategoryFormDialog(
                         ),
                         modifier = Modifier.testTag("dialog_delete_category_button")
                     ) {
-                        Text("Hapus")
+                        Text(tr("Hapus", "Delete"))
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         }

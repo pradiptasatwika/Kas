@@ -40,6 +40,7 @@ import com.example.domain.CategoryBreakdownItem
 import com.example.domain.DailyFlowPoint
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyRowStyle
+import com.example.ui.theme.tr
 import com.example.util.FormatUtils
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -75,14 +76,14 @@ fun InOutComparisonBar(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Masuk ${if (total > 0L) "${(targetInRatio * 100f).roundToInt()}%" else "0%"}",
+                    text = "${tr("Masuk", "In")} ${if (total > 0L) "${(targetInRatio * 100f).roundToInt()}%" else "0%"}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Keluar ${if (total > 0L) "${((1f - targetInRatio) * 100f).roundToInt()}%" else "0%"}",
+                    text = "${tr("Keluar", "Out")} ${if (total > 0L) "${((1f - targetInRatio) * 100f).roundToInt()}%" else "0%"}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -170,7 +171,10 @@ fun DailyCashflowBarChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Belum ada pergerakan kas pada periode ini",
+                text = tr(
+                    "Belum ada pergerakan kas pada periode ini",
+                    "No cashflow activity in this period"
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = flowColors.subtleText
             )
@@ -273,7 +277,10 @@ fun ExpenseDonutChart(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Belum ada data tercatat di periode ini",
+                text = tr(
+                    "Belum ada data tercatat di periode ini",
+                    "No data recorded in this period"
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = flowColors.subtleText
             )
@@ -378,7 +385,7 @@ fun ExpenseDonutChart(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${item.transactionCount} transaksi",
+                            text = tr("${item.transactionCount} transaksi", "${item.transactionCount} tx"),
                             style = MaterialTheme.typography.bodySmall,
                             color = flowColors.subtleText
                         )
@@ -451,9 +458,15 @@ fun BudgetProgressRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 val statusText = if (item.remainingAmount >= 0L) {
-                    "Sisa ${FormatUtils.formatRupiah(item.remainingAmount, currency = currency)}"
+                    tr(
+                        "Sisa ${FormatUtils.formatRupiah(item.remainingAmount, currency = currency)}",
+                        "${FormatUtils.formatRupiah(item.remainingAmount, currency = currency)} left"
+                    )
                 } else {
-                    "Melebihi ${FormatUtils.formatRupiah(-item.remainingAmount, currency = currency)}"
+                    tr(
+                        "Melebihi ${FormatUtils.formatRupiah(-item.remainingAmount, currency = currency)}",
+                        "Over by ${FormatUtils.formatRupiah(-item.remainingAmount, currency = currency)}"
+                    )
                 }
                 Text(
                     text = statusText,
@@ -501,12 +514,18 @@ fun BudgetProgressRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Terpakai ${FormatUtils.formatRupiah(item.spentAmount, currency = currency)}",
+                text = tr(
+                    "Terpakai ${FormatUtils.formatRupiah(item.spentAmount, currency = currency)}",
+                    "Spent ${FormatUtils.formatRupiah(item.spentAmount, currency = currency)}"
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = flowColors.subtleText
             )
             Text(
-                text = "Batas ${FormatUtils.formatRupiah(item.monthlyBudget, currency = currency)}",
+                text = tr(
+                    "Batas ${FormatUtils.formatRupiah(item.monthlyBudget, currency = currency)}",
+                    "Limit ${FormatUtils.formatRupiah(item.monthlyBudget, currency = currency)}"
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = flowColors.subtleText
             )

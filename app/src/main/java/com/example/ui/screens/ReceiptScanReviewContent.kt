@@ -98,6 +98,7 @@ import com.example.data.ocr.ReceiptOcrParser
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
+import com.example.ui.theme.tr
 import com.example.util.AmountExpressionEvaluator
 import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
@@ -295,7 +296,7 @@ internal fun ScanReviewContent(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Preview Hasil Scan",
+                            text = tr("Preview Hasil Scan", "Scan Result Preview"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
@@ -303,13 +304,13 @@ internal fun ScanReviewContent(
                         Text(
                             text = when {
                                 activeParsed.detectedAmount != null && activeParsed.usedHighContrastPass ->
-                                    "Kontras tinggi • semua hasil bisa diedit"
+                                    tr("Kontras tinggi • semua hasil bisa diedit", "High contrast • all fields editable")
                                 activeParsed.detectedAmount != null && activeParsed.isHandwrittenListLikely ->
-                                    "Daftar catatan (${itemsState.size} item) • bisa diedit"
+                                    tr("Daftar catatan (${itemsState.size} item) • bisa diedit", "Itemized list (${itemsState.size} items) • editable")
                                 activeParsed.detectedAmount != null ->
-                                    "Terbaca offline • cek & edit bila perlu"
+                                    tr("Terbaca offline • cek & edit bila perlu", "Scanned offline • review & edit if needed")
                                 else ->
-                                    "Nominal belum terdeteksi — edit teks atau ketik manual"
+                                    tr("Nominal belum terdeteksi — edit teks atau ketik manual", "Amount not detected — edit text or type manually")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = flowColors.subtleText
@@ -376,7 +377,7 @@ internal fun ScanReviewContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ZoomIn,
-                                    contentDescription = "Perbesar foto nota",
+                                    contentDescription = tr("Perbesar foto nota", "Zoom receipt photo"),
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
                                 )
@@ -407,7 +408,7 @@ internal fun ScanReviewContent(
                                         Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Foto Ulang",
+                                            text = tr("Foto Ulang", "Retake"),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -430,7 +431,7 @@ internal fun ScanReviewContent(
                                         Icon(Icons.Rounded.PhotoLibrary, null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Galeri",
+                                            text = tr("Galeri", "Gallery"),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -470,9 +471,9 @@ internal fun ScanReviewContent(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = if (activeParsed.usedHighContrastPass) {
-                                            "Scan Ulang Mode Normal"
+                                            tr("Scan Ulang Mode Normal", "Rescan in Normal Mode")
                                         } else {
-                                            "Tingkatkan Kontras (Struk Pudar / Tulisan)"
+                                            tr("Tingkatkan Kontras (Struk Pudar / Tulisan)", "Boost Contrast (Faded / Handwritten)")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
@@ -506,8 +507,8 @@ internal fun ScanReviewContent(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
-                                Triple(FlowType.OUT, "Uang Keluar", Icons.Rounded.ArrowUpward),
-                                Triple(FlowType.IN, "Uang Masuk", Icons.Rounded.ArrowDownward)
+                                Triple(FlowType.OUT, tr("Uang Keluar", "Expense"), Icons.Rounded.ArrowUpward),
+                                Triple(FlowType.IN, tr("Uang Masuk", "Income"), Icons.Rounded.ArrowDownward)
                             ).forEach { (type, label, icon) ->
                                 val selected = flowType == type
                                 val pillColor = if (type == FlowType.IN) flowColors.inflow else flowColors.outflow
@@ -544,7 +545,7 @@ internal fun ScanReviewContent(
                         OutlinedTextField(
                             value = amountInput,
                             onValueChange = { amountInput = AmountExpressionEvaluator.sanitizeInput(it) },
-                            label = { Text("Nominal (bisa diedit / hitung + − × ÷)") },
+                            label = { Text(tr("Nominal (bisa diedit / hitung + − × ÷)", "Amount (editable / calculator + − × ÷)")) },
                             prefix = {
                                 Text(
                                     text = "${FormatUtils.currencySymbol(currency)} ",
@@ -565,7 +566,7 @@ internal fun ScanReviewContent(
                         if (activeParsed.amountCandidates.size > 1) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "Angka lain di nota (ketuk untuk ganti):",
+                                    text = tr("Angka lain di nota (ketuk untuk ganti):", "Other numbers found (tap to switch):"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = flowColors.subtleText
                                 )
@@ -624,7 +625,7 @@ internal fun ScanReviewContent(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Kategori",
+                                        text = tr("Kategori", "Category"),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -668,7 +669,10 @@ internal fun ScanReviewContent(
                                 }
                                 if (isEditingCategories) {
                                     Text(
-                                        text = "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
+                                        text = tr(
+                                            "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
+                                            "Tap a category to edit its name, icon, color, or delete it"
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -697,7 +701,7 @@ internal fun ScanReviewContent(
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = if (txDate == DateUtils.todayIso()) "Hari Ini" else DateUtils.formatShortDate(txDate),
+                                            text = if (txDate == DateUtils.todayIso()) tr("Hari Ini", "Today") else DateUtils.formatShortDate(txDate),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -721,13 +725,17 @@ internal fun ScanReviewContent(
                                     ) {
                                         Icon(
                                             imageVector = if (isEditingCategories) Icons.Rounded.Check else Icons.Rounded.Edit,
-                                            contentDescription = if (isEditingCategories) "Selesai ubah kategori" else "Edit kategori",
+                                            contentDescription = if (isEditingCategories) {
+                                                tr("Selesai ubah kategori", "Done editing categories")
+                                            } else {
+                                                tr("Edit kategori", "Edit categories")
+                                            },
                                             tint = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = if (isEditingCategories) "Selesai" else "Edit",
+                                            text = if (isEditingCategories) tr("Selesai", "Done") else tr("Edit", "Edit"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
@@ -801,7 +809,7 @@ internal fun ScanReviewContent(
                                             Spacer(Modifier.width(4.dp))
                                             Icon(
                                                 imageVector = Icons.Rounded.AutoAwesome,
-                                                contentDescription = "Auto Kategori",
+                                                contentDescription = tr("Auto Kategori", "Auto Category"),
                                                 tint = catColor,
                                                 modifier = Modifier.size(12.dp)
                                             )
@@ -822,7 +830,7 @@ internal fun ScanReviewContent(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Edit,
-                                                    contentDescription = "Ubah ${cat.name}",
+                                                    contentDescription = tr("Ubah ${cat.name}", "Edit ${cat.name}"),
                                                     tint = if (isEditingCategories) MaterialTheme.colorScheme.primary else catColor,
                                                     modifier = Modifier.size(12.dp)
                                                 )
@@ -853,14 +861,14 @@ internal fun ScanReviewContent(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
-                                            contentDescription = "Tambah kategori baru",
+                                            contentDescription = tr("Tambah kategori baru", "Add new category"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = "Kategori Baru",
+                                        text = tr("Kategori Baru", "New Category"),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -872,8 +880,8 @@ internal fun ScanReviewContent(
                         OutlinedTextField(
                             value = note,
                             onValueChange = { note = it },
-                            label = { Text("Catatan / Nama Toko") },
-                            placeholder = { Text("Misal: Indomaret, Belanja Pasar, Kopi") },
+                            label = { Text(tr("Catatan / Nama Toko", "Note / Merchant Name")) },
+                            placeholder = { Text(tr("Misal: Indomaret, Belanja Pasar, Kopi", "e.g., Grocery Store, Market, Coffee")) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -900,7 +908,7 @@ internal fun ScanReviewContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Hasil Pembacaan Scan (Bisa Diedit)",
+                                text = tr("Hasil Pembacaan Scan (Bisa Diedit)", "Scan Reading Preview (Editable)"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -917,8 +925,8 @@ internal fun ScanReviewContent(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
-                                1 to "Rincian Item (${itemsState.size})",
-                                0 to "Teks Bacaan"
+                                1 to tr("Rincian Item (${itemsState.size})", "Line Items (${itemsState.size})"),
+                                0 to tr("Teks Bacaan", "OCR Text")
                             ).forEach { (tabIdx, label) ->
                                 val active = previewTab == tabIdx
                                 Box(
@@ -949,8 +957,15 @@ internal fun ScanReviewContent(
                                     editableOcrText = it
                                     isOcrTextDirty = true
                                 },
-                                label = { Text("Teks hasil scan — edit jika ada salah baca") },
-                                placeholder = { Text("Belum ada teks terbaca. Anda bisa ketik langsung, misal: Beras 65rb") },
+                                label = { Text(tr("Teks hasil scan — edit jika ada salah baca", "Scanned text — edit if misread")) },
+                                placeholder = {
+                                    Text(
+                                        tr(
+                                            "Belum ada teks terbaca. Anda bisa ketik langsung, misal: Beras 65rb",
+                                            "No text detected yet. You can type directly, e.g., Groceries 65k"
+                                        )
+                                    )
+                                },
                                 minLines = 5,
                                 maxLines = 10,
                                 shape = RoundedCornerShape(14.dp),
@@ -982,7 +997,11 @@ internal fun ScanReviewContent(
                                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (isOcrTextDirty) "Terapkan Perubahan & Auto Kategori" else "Analisis Ulang Teks",
+                                        text = if (isOcrTextDirty) {
+                                            tr("Terapkan Perubahan & Auto Kategori", "Apply Changes & Auto Category")
+                                        } else {
+                                            tr("Analisis Ulang Teks", "Re-Analyze Text")
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -1011,7 +1030,7 @@ internal fun ScanReviewContent(
                                         Icon(Icons.Rounded.Add, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Tambah Item",
+                                            text = tr("Tambah Item", "Add Item"),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
@@ -1036,7 +1055,10 @@ internal fun ScanReviewContent(
                                         modifier = Modifier.testTag("scanner_sum_items_button")
                                     ) {
                                         Text(
-                                            text = "Pakai Jumlah (${FormatUtils.formatRupiah(selectedSum, currency = currency)})",
+                                            text = tr(
+                                                "Pakai Jumlah (${FormatUtils.formatRupiah(selectedSum, currency = currency)})",
+                                                "Use Sum (${FormatUtils.formatRupiah(selectedSum, currency = currency)})"
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -1048,7 +1070,10 @@ internal fun ScanReviewContent(
 
                             if (itemsState.isEmpty()) {
                                 Text(
-                                    text = "Belum ada rincian item terpisah. Buka tab 'Teks Bacaan' untuk mengedit teks struk atau tambah item manual.",
+                                    text = tr(
+                                        "Belum ada rincian item terpisah. Buka tab 'Teks Bacaan' untuk mengedit teks struk atau tambah item manual.",
+                                        "No separate line items detected. Open the 'OCR Text' tab to edit scanned text or add items manually."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText,
                                     modifier = Modifier.padding(vertical = 6.dp)
@@ -1100,7 +1125,7 @@ internal fun ScanReviewContent(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Edit ${item.label}",
+                                                contentDescription = tr("Edit ${item.label}", "Edit ${item.label}"),
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -1113,7 +1138,7 @@ internal fun ScanReviewContent(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Hapus ${item.label}",
+                                                contentDescription = tr("Hapus ${item.label}", "Delete ${item.label}"),
                                                 tint = flowColors.subtleText,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -1141,12 +1166,15 @@ internal fun ScanReviewContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Lampirkan foto nota",
+                                text = tr("Lampirkan foto nota", "Attach receipt photo"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Tersimpan lokal di perangkat untuk buku $activeBookName",
+                                text = tr(
+                                    "Tersimpan lokal di perangkat untuk buku $activeBookName",
+                                    "Saved locally on device for book $activeBookName"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = flowColors.subtleText
                             )
@@ -1197,7 +1225,7 @@ internal fun ScanReviewContent(
                             Icon(Icons.Rounded.EditNote, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = "Edit di Form",
+                                text = tr("Edit di Form", "Edit in Form"),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -1237,7 +1265,7 @@ internal fun ScanReviewContent(
                                 Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (canSave) "Simpan Langsung" else "Isi Nominal",
+                                    text = if (canSave) tr("Simpan Langsung", "Save Directly") else tr("Isi Nominal", "Enter Amount"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -1299,21 +1327,21 @@ internal fun ScanReviewContent(
                 editingItemTarget = null
                 showAddItemDialog = false
             },
-            title = { Text(if (target != null) "Edit Item Nota" else "Tambah Item Nota") },
+            title = { Text(if (target != null) tr("Edit Item Nota", "Edit Receipt Item") else tr("Tambah Item Nota", "Add Receipt Item")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = labelInput,
                         onValueChange = { labelInput = it },
-                        label = { Text("Nama Item") },
-                        placeholder = { Text("Misal: Kopi Susu, Beras 5kg") },
+                        label = { Text(tr("Nama Item", "Item Name")) },
+                        placeholder = { Text(tr("Misal: Kopi Susu, Beras 5kg", "e.g., Iced Coffee, Rice 5kg")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = priceInput,
                         onValueChange = { priceInput = AmountExpressionEvaluator.sanitizeInput(it) },
-                        label = { Text("Nominal") },
+                        label = { Text(tr("Nominal", "Amount")) },
                         prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
                         visualTransformation = amountVisualTransformation,
                         singleLine = true,
@@ -1346,7 +1374,7 @@ internal fun ScanReviewContent(
                     },
                     enabled = labelInput.isNotBlank() && evalPrice.isValid && evalPrice.value > 0L
                 ) {
-                    Text("Simpan")
+                    Text(tr("Simpan", "Save"))
                 }
             },
             dismissButton = {
@@ -1356,7 +1384,7 @@ internal fun ScanReviewContent(
                         showAddItemDialog = false
                     }
                 ) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -1377,10 +1405,10 @@ internal fun ScanReviewContent(
                         }
                         showDatePicker = false
                     }
-                ) { Text("Pilih") }
+                ) { Text(tr("Pilih", "Select")) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+                TextButton(onClick = { showDatePicker = false }) { Text(tr("Batal", "Cancel")) }
             }
         ) {
             DatePicker(state = datePickerState)
@@ -1439,8 +1467,15 @@ internal fun ScanReviewContent(
         val cat = deletingCategoryTarget!!
         AlertDialog(
             onDismissRequest = { deletingCategoryTarget = null },
-            title = { Text("Hapus Kategori?") },
-            text = { Text("Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.") },
+            title = { Text(tr("Hapus Kategori?", "Delete Category?")) },
+            text = {
+                Text(
+                    tr(
+                        "Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.",
+                        "Category '${cat.name}' will be deleted if it is not used by any transactions."
+                    )
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1449,12 +1484,12 @@ internal fun ScanReviewContent(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
                 ) {
-                    Text("Hapus")
+                    Text(tr("Hapus", "Delete"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingCategoryTarget = null }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )

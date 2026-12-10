@@ -1,5 +1,6 @@
 package com.example.domain
 
+import com.example.data.local.AppLanguage
 import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.TransactionEntity
@@ -32,10 +33,10 @@ sealed class PeriodFilter {
         Today, ThisWeek, ThisMonth -> DateUtils.currentYearMonth()
     }
 
-    fun displayLabel(): String = when (this) {
-        Today -> "Hari Ini"
-        ThisWeek -> "Minggu Ini"
-        ThisMonth -> "Bulan Ini"
+    fun displayLabel(language: AppLanguage = DateUtils.currentLanguage): String = when (this) {
+        Today -> if (language == AppLanguage.ENGLISH) "Today" else "Hari Ini"
+        ThisWeek -> if (language == AppLanguage.ENGLISH) "This Week" else "Minggu Ini"
+        ThisMonth -> if (language == AppLanguage.ENGLISH) "This Month" else "Bulan Ini"
         is SpecificMonth -> DateUtils.formatMonthLabel(year, month)
         is CustomRange -> {
             val (s, e) = dateRange()

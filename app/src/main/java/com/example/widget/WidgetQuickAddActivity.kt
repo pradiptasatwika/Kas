@@ -87,6 +87,7 @@ import com.example.domain.CashflowCalculator
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.InOutFlowTheme
 import com.example.ui.theme.LocalFlowColors
+import com.example.ui.theme.tr
 import com.example.util.AmountExpressionEvaluator
 import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
@@ -164,7 +165,8 @@ class WidgetQuickAddActivity : ComponentActivity() {
                 themeMode = data.appearance.themeMode,
                 themePreset = data.appearance.themePreset,
                 fontOption = data.appearance.fontOption,
-                fontSize = data.appearance.fontSize
+                fontSize = data.appearance.fontSize,
+                language = data.appearance.language
             ) {
                 // Transparent scrim — tapping outside closes floating window straight back to Home Screen
                 Box(
@@ -227,10 +229,16 @@ class WidgetQuickAddActivity : ComponentActivity() {
                                                 )
                                                 KasFloWidgetProvider.refreshAllSuspend(applicationContext)
                                             }
-                                            val label = if (flowType == FlowType.IN) "Uang masuk" else "Uang keluar"
+                                            val lang = data.appearance.language
+                                            val label = if (flowType == FlowType.IN) {
+                                                tr(lang, "Uang masuk", "Income")
+                                            } else {
+                                                tr(lang, "Uang keluar", "Expense")
+                                            }
+                                            val savedSuffix = tr(lang, "tersimpan", "saved")
                                             Toast.makeText(
                                                 applicationContext,
-                                                "$label ${FormatUtils.formatRupiah(amount)} tersimpan",
+                                                "$label ${FormatUtils.formatRupiah(amount)} $savedSuffix",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                             finishCleanly()
@@ -351,7 +359,7 @@ private fun FloatingQuickAddCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Catat Cepat",
+                        text = tr("Catat Cepat", "Quick Add"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -415,7 +423,7 @@ private fun FloatingQuickAddCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Tutup",
+                        contentDescription = tr("Tutup", "Close"),
                         tint = flowColors.subtleText
                     )
                 }
@@ -448,7 +456,7 @@ private fun FloatingQuickAddCard(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Uang Masuk",
+                            text = tr("Uang Masuk", "Income"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (isIn) Color.White else MaterialTheme.colorScheme.onSurface
@@ -477,7 +485,7 @@ private fun FloatingQuickAddCard(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Uang Keluar",
+                            text = tr("Uang Keluar", "Expense"),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (!isIn) Color.White else MaterialTheme.colorScheme.onSurface
@@ -491,7 +499,14 @@ private fun FloatingQuickAddCard(
                 OutlinedTextField(
                     value = amountInput,
                     onValueChange = { raw -> amountInput = AmountExpressionEvaluator.sanitizeInput(raw) },
-                    label = { Text("Nominal (${FormatUtils.currencySymbol(currency)} • bisa + − × ÷)") },
+                    label = {
+                        Text(
+                            tr(
+                                "Nominal (${FormatUtils.currencySymbol(currency)} • bisa + − × ÷)",
+                                "Amount (${FormatUtils.currencySymbol(currency)} • supports + − × ÷)"
+                            )
+                        )
+                    },
                     prefix = {
                         Text(
                             text = "${FormatUtils.currencySymbol(currency)} ",
@@ -698,7 +713,7 @@ private fun FloatingQuickAddCard(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Catatan (opsional)") },
+                label = { Text(tr("Catatan (opsional)", "Note (optional)")) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -708,11 +723,11 @@ private fun FloatingQuickAddCard(
             // Sticky Save Button pinned above keyboard -> Writes to Room + Syncs Widget + Closes cleanly
             HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.8f))
             val canSave = evaluatedAmount.isValid && resolvedAmount > 0L && selectedBookId > 0L && selectedCategoryId > 0L && !isSaving
-            val baseLabel = if (flowType == FlowType.IN) "Simpan Masuk" else "Simpan Keluar"
+            val baseLabel = if (flowType == FlowType.IN) tr("Simpan Masuk", "Save Income") else tr("Simpan Keluar", "Save Expense")
             val buttonLabel = if (canSave) {
                 "$baseLabel • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
             } else {
-                if (flowType == FlowType.IN) "Simpan Uang Masuk" else "Simpan Uang Keluar"
+                if (flowType == FlowType.IN) tr("Simpan Uang Masuk", "Save Income") else tr("Simpan Uang Keluar", "Save Expense")
             }
             Button(
                 onClick = {
@@ -794,13 +809,13 @@ private fun FloatingBalanceScopeCard(
             ) {
                 Column {
                     Text(
-                        text = "Pilih Total Saldo Widget",
+                        text = tr("Pilih Total Saldo Widget", "Select Widget Balance"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Otomatis sinkron dengan aplikasi KasFlo",
+                        text = tr("Otomatis sinkron dengan aplikasi KasFlo", "Automatically syncs with the KasFlo app"),
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText
                     )
@@ -811,7 +826,7 @@ private fun FloatingBalanceScopeCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Tutup",
+                        contentDescription = tr("Tutup", "Close"),
                         tint = flowColors.subtleText
                     )
                 }
@@ -819,7 +834,10 @@ private fun FloatingBalanceScopeCard(
 
             // Option 1: Total All Active Books
             ScopeOptionRow(
-                title = "Total Semua Buku Aktif (${data.activeBooks.size})",
+                title = tr(
+                    "Total Semua Buku Aktif (${data.activeBooks.size})",
+                    "All Active Books (${data.activeBooks.size})"
+                ),
                 subtitle = FormatUtils.formatRupiah(combinedTotal, currency = primaryCurrency),
                 icon = Icons.Rounded.AllInclusive,
                 selected = data.widgetScope == AppPreferences.SCOPE_ALL_BOOKS,
@@ -828,11 +846,11 @@ private fun FloatingBalanceScopeCard(
 
             // Option 2: Follow Active Book in App
             ScopeOptionRow(
-                title = "Ikuti Buku Aktif di Aplikasi",
+                title = tr("Ikuti Buku Aktif di Aplikasi", "Follow Active Book in App"),
                 subtitle = if (currentActiveBook != null) {
                     "${currentActiveBook.book.name} • ${FormatUtils.formatRupiah(currentActiveBook.currentBalance, currency = currentActiveBook.book.currency)}"
                 } else {
-                    "Otomatis mengikuti pilihan buku di aplikasi"
+                    tr("Otomatis mengikuti pilihan buku di aplikasi", "Automatically follows the active book in the app")
                 },
                 icon = Icons.Rounded.Sync,
                 selected = data.widgetScope == AppPreferences.SCOPE_ACTIVE_BOOK,
@@ -842,7 +860,7 @@ private fun FloatingBalanceScopeCard(
             if (data.activeBooks.isNotEmpty()) {
                 HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.7f))
                 Text(
-                    text = "Atau kunci ke buku tertentu:",
+                    text = tr("Atau kunci ke buku tertentu:", "Or pin to a specific book:"),
                     style = MaterialTheme.typography.labelSmall,
                     color = flowColors.subtleText
                 )
@@ -923,7 +941,7 @@ private fun ScopeOptionRow(
             if (selected) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = "Dipilih",
+                    contentDescription = tr("Dipilih", "Selected"),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )

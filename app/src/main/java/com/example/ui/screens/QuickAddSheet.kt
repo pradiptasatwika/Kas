@@ -91,6 +91,7 @@ import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
+import com.example.ui.theme.tr
 import com.example.util.AmountExpressionEvaluator
 import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
@@ -234,7 +235,11 @@ fun QuickAddTransactionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (editingTransaction != null) "Ubah Transaksi" else "Catat Cepat",
+                    text = if (editingTransaction != null) {
+                        tr("Ubah Transaksi", "Edit Transaction")
+                    } else {
+                        tr("Catat Cepat", "Quick Add")
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -262,7 +267,7 @@ fun QuickAddTransactionSheet(
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "Scan Nota",
+                                    text = tr("Scan Nota", "Scan Receipt"),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -298,7 +303,7 @@ fun QuickAddTransactionSheet(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FlowTogglePill(
-                    label = "Uang Keluar (OUT)",
+                    label = tr("Uang Keluar (OUT)", "Expense (OUT)"),
                     icon = Icons.Rounded.ArrowUpward,
                     selected = !isIn,
                     activeColor = flowColors.outflow,
@@ -308,7 +313,7 @@ fun QuickAddTransactionSheet(
                         .testTag("toggle_flow_out")
                 )
                 FlowTogglePill(
-                    label = "Uang Masuk (IN)",
+                    label = tr("Uang Masuk (IN)", "Income (IN)"),
                     icon = Icons.Rounded.ArrowDownward,
                     selected = isIn,
                     activeColor = flowColors.inflow,
@@ -343,7 +348,7 @@ fun QuickAddTransactionSheet(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = "Nominal • bisa hitung (+ − × ÷)",
+                                text = tr("Nominal • bisa hitung (+ − × ÷)", "Amount • calculator (+ − × ÷)"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = flowColors.subtleText
                             )
@@ -380,7 +385,7 @@ fun QuickAddTransactionSheet(
                         },
                         placeholder = {
                             Text(
-                                text = "0 atau 25000+20000",
+                                text = tr("0 atau 25000+20000", "0 or 25000+20000"),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = flowColors.subtleText.copy(alpha = 0.5f)
                             )
@@ -547,13 +552,16 @@ fun QuickAddTransactionSheet(
             ) {
                 Column {
                     Text(
-                        text = "Pilih Kategori",
+                        text = tr("Pilih Kategori", "Select Category"),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     if (isEditingCategories) {
                         Text(
-                            text = "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
+                            text = tr(
+                                "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
+                                "Tap a category to edit its name, icon, color, or delete it"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -575,13 +583,17 @@ fun QuickAddTransactionSheet(
                     ) {
                         Icon(
                             imageVector = if (isEditingCategories) Icons.Rounded.Check else Icons.Rounded.Edit,
-                            contentDescription = if (isEditingCategories) "Selesai ubah kategori" else "Ubah daftar kategori",
+                            contentDescription = if (isEditingCategories) {
+                                tr("Selesai ubah kategori", "Done editing categories")
+                            } else {
+                                tr("Ubah daftar kategori", "Edit category list")
+                            },
                             tint = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (isEditingCategories) "Selesai" else "Edit",
+                            text = if (isEditingCategories) tr("Selesai", "Done") else tr("Edit", "Edit"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
@@ -667,7 +679,7 @@ fun QuickAddTransactionSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Edit,
-                                        contentDescription = "Ubah ${cat.name}",
+                                        contentDescription = tr("Ubah ${cat.name}", "Edit ${cat.name}"),
                                         tint = if (isEditingCategories) MaterialTheme.colorScheme.primary else catColor,
                                         modifier = Modifier.size(12.dp)
                                     )
@@ -698,14 +710,14 @@ fun QuickAddTransactionSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Tambah kategori baru",
+                                contentDescription = tr("Tambah kategori baru", "Add new category"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Kategori Baru",
+                            text = tr("Kategori Baru", "New Category"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -742,7 +754,7 @@ fun QuickAddTransactionSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (txDate == DateUtils.todayIso()) "Hari Ini" else DateUtils.formatShortDate(txDate),
+                            text = if (txDate == DateUtils.todayIso()) tr("Hari Ini", "Today") else DateUtils.formatShortDate(txDate),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -769,7 +781,7 @@ fun QuickAddTransactionSheet(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = selectedBook?.name ?: "Buku Kas",
+                                text = selectedBook?.name ?: tr("Buku Kas", "Cash Book"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -819,9 +831,9 @@ fun QuickAddTransactionSheet(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = when {
-                                isImportingReceipt -> "Menyimpan..."
-                                attachmentPath != null -> "Ganti Struk"
-                                else -> "Bukti/Struk"
+                                isImportingReceipt -> tr("Menyimpan...", "Saving...")
+                                attachmentPath != null -> tr("Ganti Struk", "Change Receipt")
+                                else -> tr("Bukti/Struk", "Receipt")
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface
@@ -872,8 +884,8 @@ fun QuickAddTransactionSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
-                label = { Text("Catatan singkat (opsional)") },
-                placeholder = { Text("Misal: Kopi susu, Gaji bulanan, Token listrik") },
+                label = { Text(tr("Catatan singkat (opsional)", "Short note (optional)")) },
+                placeholder = { Text(tr("Misal: Kopi susu, Gaji bulanan, Token listrik", "e.g., Iced coffee, Monthly salary, Electricity")) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -892,13 +904,15 @@ fun QuickAddTransactionSheet(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.8f))
                     val canSave = evaluatedAmount.isValid && resolvedAmount > 0L && selectedCategoryId > 0L && !isImportingReceipt
+                    val saveChangesText = tr("Simpan Perubahan", "Save Changes")
+                    val saveTxText = tr("Simpan Transaksi", "Save Transaction")
                     val saveLabel = when {
                         editingTransaction != null && canSave ->
-                            "Simpan Perubahan • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
-                        editingTransaction != null -> "Simpan Perubahan"
+                            "$saveChangesText • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
+                        editingTransaction != null -> saveChangesText
                         canSave ->
-                            "Simpan Transaksi • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
-                        else -> "Simpan Transaksi"
+                            "$saveTxText • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
+                        else -> saveTxText
                     }
                     Button(
                         onClick = {
@@ -958,12 +972,12 @@ fun QuickAddTransactionSheet(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Pilih")
+                    Text(tr("Pilih", "Select"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         ) {
@@ -1021,8 +1035,15 @@ fun QuickAddTransactionSheet(
         val cat = deletingCategoryTarget!!
         AlertDialog(
             onDismissRequest = { deletingCategoryTarget = null },
-            title = { Text("Hapus Kategori?") },
-            text = { Text("Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.") },
+            title = { Text(tr("Hapus Kategori?", "Delete Category?")) },
+            text = {
+                Text(
+                    tr(
+                        "Kategori '${cat.name}' akan dihapus jika belum digunakan oleh transaksi mana pun.",
+                        "Category '${cat.name}' will be deleted if it is not used by any transactions."
+                    )
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1031,12 +1052,12 @@ fun QuickAddTransactionSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
                 ) {
-                    Text("Hapus")
+                    Text(tr("Hapus", "Delete"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deletingCategoryTarget = null }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )

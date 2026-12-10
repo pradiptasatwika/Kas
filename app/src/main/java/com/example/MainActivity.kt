@@ -107,6 +107,7 @@ import com.example.ui.screens.QuickAddTransactionSheet
 import com.example.ui.screens.ReceiptScannerDialog
 import com.example.ui.screens.SettingsDataScreen
 import com.example.ui.theme.InOutFlowTheme
+import com.example.ui.theme.tr
 import com.example.widget.KasFloWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,7 +161,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.themeMode,
                 themePreset = uiState.themePreset,
                 fontOption = uiState.fontOption,
-                fontSize = uiState.fontSize
+                fontSize = uiState.fontSize,
+                language = uiState.language
             ) {
                 Crossfade(
                     targetState = showSplash,
@@ -209,14 +211,15 @@ private data class NavDestination(
     val tab: AppTab,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val shortLabel: String
+    val labelId: String,
+    val labelEn: String
 )
 
 private val navDestinations = listOf(
-    NavDestination(AppTab.DASHBOARD, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "Ringkasan"),
-    NavDestination(AppTab.HISTORY, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "Riwayat"),
-    NavDestination(AppTab.MANAGE, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "Buku"),
-    NavDestination(AppTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings, "Data")
+    NavDestination(AppTab.DASHBOARD, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "Ringkasan", "Overview"),
+    NavDestination(AppTab.HISTORY, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "Riwayat", "History"),
+    NavDestination(AppTab.MANAGE, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "Buku", "Books"),
+    NavDestination(AppTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings, "Data", "Settings")
 )
 
 @Composable
@@ -277,9 +280,21 @@ private fun KasFloAppRoot(
     val triggerPinWidget: () -> Unit = {
         val requested = KasFloWidgetProvider.requestPinWidget(context)
         if (requested) {
-            viewModel.showMessage("Konfirmasi penambahan widget KasFlo di layar utama.")
+            viewModel.showMessage(
+                tr(
+                    uiState.language,
+                    "Konfirmasi penambahan widget KasFlo di layar utama.",
+                    "Confirm adding the KasFlo widget on your home screen."
+                )
+            )
         } else {
-            viewModel.showMessage("Tahan layar utama → pilih Widget → cari 'KasFlo Catat Cepat'.")
+            viewModel.showMessage(
+                tr(
+                    uiState.language,
+                    "Tahan layar utama → pilih Widget → cari 'KasFlo Catat Cepat'.",
+                    "Long-press home screen → Widgets → find 'KasFlo Quick Add'."
+                )
+            )
         }
     }
 
@@ -358,6 +373,7 @@ private fun KasFloAppRoot(
                     Spacer(Modifier.height(16.dp))
                     navDestinations.forEach { dest ->
                         val selected = currentTab == dest.tab
+                        val destLabel = tr(dest.labelId, dest.labelEn)
                         val spotlightMod = when (dest.tab) {
                             AppTab.HISTORY -> Modifier.spotlightTarget(SpotlightTargetId.NAV_HISTORY)
                             AppTab.MANAGE -> Modifier.spotlightTarget(SpotlightTargetId.NAV_MANAGE)
@@ -370,10 +386,10 @@ private fun KasFloAppRoot(
                             icon = {
                                 Icon(
                                     imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = dest.shortLabel
+                                    contentDescription = destLabel
                                 )
                             },
-                            label = { Text(dest.shortLabel) },
+                            label = { Text(destLabel) },
                             modifier = spotlightMod.testTag("nav_${dest.tab.route}")
                         )
                     }
@@ -393,6 +409,7 @@ private fun KasFloAppRoot(
                         ) {
                             navDestinations.forEach { dest ->
                                 val selected = currentTab == dest.tab
+                                val destLabel = tr(dest.labelId, dest.labelEn)
                                 val spotlightMod = when (dest.tab) {
                                     AppTab.HISTORY -> Modifier.spotlightTarget(SpotlightTargetId.NAV_HISTORY)
                                     AppTab.MANAGE -> Modifier.spotlightTarget(SpotlightTargetId.NAV_MANAGE)
@@ -405,10 +422,10 @@ private fun KasFloAppRoot(
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = dest.shortLabel
+                                            contentDescription = destLabel
                                         )
                                     },
-                                    label = { Text(dest.shortLabel) },
+                                    label = { Text(destLabel) },
                                     modifier = spotlightMod.testTag("nav_${dest.tab.route}")
                                 )
                             }
@@ -446,7 +463,7 @@ private fun KasFloAppRoot(
                                         contentDescription = stringResource(R.string.cd_add_transaction)
                                     )
                                 },
-                                text = { Text("Catat") },
+                                text = { Text(tr("Catat", "Add")) },
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                                 shape = RoundedCornerShape(18.dp),
@@ -544,6 +561,7 @@ private fun KasFloAppRoot(
                                     pendingRestore = pendingRestore,
                                     pendingExcelImport = pendingExcelImport,
                                     restoreError = restoreError,
+                                    onSelectLanguage = { viewModel.setLanguage(it) },
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
                                     onSelectThemePreset = { viewModel.setThemePreset(it) },
                                     onSelectFontOption = { viewModel.setFontOption(it) },

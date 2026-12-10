@@ -98,13 +98,14 @@ import com.example.ui.components.spotlightTarget
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
 import com.example.ui.theme.MoneyMetricStyle
+import com.example.ui.theme.tr
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 
-private enum class DashboardInsightTab(val label: String) {
-    TREND("Tren"),
-    COMPOSITION("Komposisi"),
-    BUDGET("Anggaran")
+private enum class DashboardInsightTab(val labelId: String, val labelEn: String) {
+    TREND("Tren", "Trend"),
+    COMPOSITION("Komposisi", "Breakdown"),
+    BUDGET("Anggaran", "Budget")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -310,19 +311,19 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         PeriodPill(
-                            label = "Hari Ini",
+                            label = tr("Hari Ini", "Today"),
                             selected = uiState.periodFilter is PeriodFilter.Today,
                             onClick = { onSelectPeriod(PeriodFilter.Today) },
                             testTag = "period_today"
                         )
                         PeriodPill(
-                            label = "Minggu Ini",
+                            label = tr("Minggu Ini", "This Week"),
                             selected = uiState.periodFilter is PeriodFilter.ThisWeek,
                             onClick = { onSelectPeriod(PeriodFilter.ThisWeek) },
                             testTag = "period_week"
                         )
                         PeriodPill(
-                            label = "Bulan Ini",
+                            label = tr("Bulan Ini", "This Month"),
                             selected = uiState.periodFilter is PeriodFilter.ThisMonth,
                             onClick = { onSelectPeriod(PeriodFilter.ThisMonth) },
                             testTag = "period_month"
@@ -334,7 +335,7 @@ fun DashboardScreen(
                                     uiState.periodFilter.month
                                 )
                             } else {
-                                "Pilih Bulan"
+                                tr("Pilih Bulan", "Pick Month")
                             },
                             icon = Icons.Rounded.CalendarMonth,
                             selected = uiState.periodFilter is PeriodFilter.SpecificMonth,
@@ -346,9 +347,9 @@ fun DashboardScreen(
                         )
                         PeriodPill(
                             label = if (uiState.periodFilter is PeriodFilter.CustomRange) {
-                                uiState.periodFilter.displayLabel()
+                                uiState.periodFilter.displayLabel(uiState.language)
                             } else {
-                                "Rentang"
+                                tr("Rentang", "Range")
                             },
                             icon = Icons.Rounded.DateRange,
                             selected = uiState.periodFilter is PeriodFilter.CustomRange,
@@ -400,7 +401,7 @@ fun DashboardScreen(
             // Unified Compact Period Summary Card (Inflow + Outflow + Net Cashflow)
             item {
                 CompactPeriodSummaryCard(
-                    periodLabel = uiState.periodFilter.displayLabel(),
+                    periodLabel = uiState.periodFilter.displayLabel(uiState.language),
                     totalInflow = uiState.summary.totalInflow,
                     totalOutflow = uiState.summary.totalOutflow,
                     netCashflow = uiState.summary.netCashflow,
@@ -415,9 +416,12 @@ fun DashboardScreen(
                 val collapsedSummary = if (totalFlow > 0L) {
                     val inPct = ((uiState.summary.totalInflow * 100.0) / totalFlow).toInt().coerceIn(0, 100)
                     val outPct = 100 - inPct
-                    "Masuk $inPct% • Keluar $outPct% • ${uiState.budgetProgress.size} anggaran"
+                    tr(
+                        "Masuk $inPct% • Keluar $outPct% • ${uiState.budgetProgress.size} anggaran",
+                        "In $inPct% • Out $outPct% • ${uiState.budgetProgress.size} budgets"
+                    )
                 } else {
-                    "Tren, Komposisi & Anggaran"
+                    tr("Tren, Komposisi & Anggaran", "Trends, Breakdown & Budgets")
                 }
 
                 Surface(
@@ -461,7 +465,7 @@ fun DashboardScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Analitik & Grafik",
+                                        text = tr("Analitik & Grafik", "Analytics & Charts"),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -469,7 +473,7 @@ fun DashboardScreen(
                                     )
                                     Text(
                                         text = if (isAnalyticsExpanded) {
-                                            "Tren, Komposisi & Anggaran"
+                                            tr("Tren, Komposisi & Anggaran", "Trends, Breakdown & Budgets")
                                         } else {
                                             collapsedSummary
                                         },
@@ -493,7 +497,7 @@ fun DashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (isAnalyticsExpanded) "Tutup" else "Buka",
+                                        text = if (isAnalyticsExpanded) tr("Tutup", "Hide") else tr("Buka", "Show"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -501,7 +505,7 @@ fun DashboardScreen(
                                     Spacer(Modifier.width(2.dp))
                                     Icon(
                                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = if (isAnalyticsExpanded) "Tutup Analitik" else "Buka Analitik",
+                                        contentDescription = if (isAnalyticsExpanded) tr("Tutup Analitik", "Collapse Analytics") else tr("Buka Analitik", "Expand Analytics"),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier
                                             .size(16.dp)
@@ -560,7 +564,7 @@ fun DashboardScreen(
                                                 ""
                                             }
                                             Text(
-                                                text = "${tab.label}$badgeCount",
+                                                text = "${tr(tab.labelId, tab.labelEn)}$badgeCount",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                 color = if (selected) MaterialTheme.colorScheme.primary else flowColors.subtleText,
@@ -587,7 +591,10 @@ fun DashboardScreen(
                                         )
                                         Spacer(Modifier.height(14.dp))
                                         Text(
-                                            text = "Pergerakan Harian (${uiState.periodFilter.displayLabel()})",
+                                            text = tr(
+                                                "Pergerakan Harian (${uiState.periodFilter.displayLabel(uiState.language)})",
+                                                "Daily Trend (${uiState.periodFilter.displayLabel(uiState.language)})"
+                                            ),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -608,7 +615,11 @@ fun DashboardScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = if (showIncomeDonut) "Komposisi Pemasukan" else "Komposisi Pengeluaran",
+                                                text = if (showIncomeDonut) {
+                                                    tr("Komposisi Pemasukan", "Income Breakdown")
+                                                } else {
+                                                    tr("Komposisi Pengeluaran", "Expense Breakdown")
+                                                },
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -620,12 +631,12 @@ fun DashboardScreen(
                                                     .padding(2.dp)
                                             ) {
                                                 MiniToggleChip(
-                                                    label = "Keluar",
+                                                    label = tr("Keluar", "Out"),
                                                     selected = !showIncomeDonut,
                                                     onClick = { showIncomeDonut = false }
                                                 )
                                                 MiniToggleChip(
-                                                    label = "Masuk",
+                                                    label = tr("Masuk", "In"),
                                                     selected = showIncomeDonut,
                                                     onClick = { showIncomeDonut = true }
                                                 )
@@ -636,7 +647,7 @@ fun DashboardScreen(
                                             items = breakdownItems,
                                             totalAmount = if (showIncomeDonut) uiState.summary.totalInflow else uiState.summary.totalOutflow,
                                             currency = currency,
-                                            centerLabel = if (showIncomeDonut) "Total Masuk" else "Total Keluar",
+                                            centerLabel = if (showIncomeDonut) tr("Total Masuk", "Total Income") else tr("Total Keluar", "Total Expense"),
                                             donutSize = 132.dp,
                                             maxLegendItems = if (expandAllCategories) breakdownItems.size else 4
                                         )
@@ -649,7 +660,11 @@ fun DashboardScreen(
                                             ) {
                                                 TextButton(onClick = { expandAllCategories = !expandAllCategories }) {
                                                     Text(
-                                                        text = if (expandAllCategories) "Tampilkan Lebih Ringkas" else "Lihat Semua (${breakdownItems.size} Kategori)",
+                                                        text = if (expandAllCategories) {
+                                                            tr("Tampilkan Lebih Ringkas", "Show Less")
+                                                        } else {
+                                                            tr("Lihat Semua (${breakdownItems.size} Kategori)", "View All (${breakdownItems.size} Categories)")
+                                                        },
                                                         style = MaterialTheme.typography.labelMedium
                                                     )
                                                 }
@@ -667,7 +682,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Pantauan Anggaran",
+                                                    text = tr("Pantauan Anggaran", "Budget Monitor"),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onSurface
@@ -679,7 +694,7 @@ fun DashboardScreen(
                                                 )
                                             }
                                             TextButton(onClick = onOpenBudgets) {
-                                                Text("Atur", style = MaterialTheme.typography.labelLarge)
+                                                Text(tr("Atur", "Manage"), style = MaterialTheme.typography.labelLarge)
                                             }
                                         }
                                         Spacer(Modifier.height(8.dp))
@@ -691,7 +706,10 @@ fun DashboardScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = "Belum ada batas anggaran bulanan. Tekan Atur untuk menambahkan.",
+                                                    text = tr(
+                                                        "Belum ada batas anggaran bulanan. Tekan Atur untuk menambahkan.",
+                                                        "No monthly budget limits yet. Tap Manage to add one."
+                                                    ),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = flowColors.subtleText
                                                 )
@@ -719,7 +737,11 @@ fun DashboardScreen(
                                                 ) {
                                                     TextButton(onClick = { expandAllBudgets = !expandAllBudgets }) {
                                                         Text(
-                                                            text = if (expandAllBudgets) "Ringkas" else "Lihat Semua (${uiState.budgetProgress.size} Anggaran)",
+                                                            text = if (expandAllBudgets) {
+                                                                tr("Ringkas", "Show Less")
+                                                            } else {
+                                                                tr("Lihat Semua (${uiState.budgetProgress.size} Anggaran)", "View All (${uiState.budgetProgress.size} Budgets)")
+                                                            },
                                                             style = MaterialTheme.typography.labelMedium
                                                         )
                                                     }
@@ -739,14 +761,14 @@ fun DashboardScreen(
             // Compact Recent Transactions Card (latest 4 items)
             item {
                 DashboardSectionCard(
-                    title = "Transaksi Terbaru",
+                    title = tr("Transaksi Terbaru", "Recent Transactions"),
                     subtitle = uiState.activeBook?.name ?: "",
                     trailingAction = {
                         TextButton(
                             onClick = onOpenAllHistory,
                             modifier = Modifier.testTag("dashboard_see_all_history")
                         ) {
-                            Text("Lihat Semua", style = MaterialTheme.typography.labelLarge)
+                            Text(tr("Lihat Semua", "See All"), style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 ) {
@@ -759,7 +781,10 @@ fun DashboardScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Belum ada transaksi. Tekan tombol + untuk mulai mencatat!",
+                                text = tr(
+                                    "Belum ada transaksi. Tekan tombol + untuk mulai mencatat!",
+                                    "No transactions yet. Tap the + button to add your first one!"
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = flowColors.subtleText
                             )
@@ -807,12 +832,12 @@ fun DashboardScreen(
                     },
                     enabled = rangeState.selectedStartDateMillis != null
                 ) {
-                    Text("Terapkan")
+                    Text(tr("Terapkan", "Apply"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDateRangePicker = false }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         ) {
@@ -820,7 +845,7 @@ fun DashboardScreen(
                 state = rangeState,
                 title = {
                     Text(
-                        text = "Pilih Rentang Tanggal",
+                        text = tr("Pilih Rentang Tanggal", "Select Date Range"),
                         modifier = Modifier.padding(start = 24.dp, top = 16.dp)
                     )
                 },
@@ -874,7 +899,7 @@ private fun HeroBalanceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Saldo Saat Ini",
+                    text = tr("Saldo Saat Ini", "Current Balance"),
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.82f)
                 )
@@ -949,7 +974,7 @@ private fun HeroBalanceCard(
             ) {
                 Column {
                     Text(
-                        text = "Saldo Awal",
+                        text = tr("Saldo Awal", "Opening"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.72f)
                     )
@@ -966,7 +991,7 @@ private fun HeroBalanceCard(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Total Masuk",
+                        text = tr("Total Masuk", "Total In"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF6EE7B7)
                     )
@@ -983,7 +1008,7 @@ private fun HeroBalanceCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "Total Keluar",
+                        text = tr("Total Keluar", "Total Out"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFFFDA4AF)
                     )
@@ -1019,9 +1044,9 @@ private fun CompactPeriodSummaryCard(
         else -> MaterialTheme.colorScheme.primary
     }
     val statusBadge = when {
-        netCashflow > 0L -> "Surplus"
-        netCashflow < 0L -> "Defisit"
-        else -> "Seimbang"
+        netCashflow > 0L -> tr("Surplus", "Surplus")
+        netCashflow < 0L -> tr("Defisit", "Deficit")
+        else -> tr("Seimbang", "Balanced")
     }
 
     Surface(
@@ -1060,7 +1085,7 @@ private fun CompactPeriodSummaryCard(
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Uang Masuk",
+                            text = tr("Uang Masuk", "Income"),
                             style = MaterialTheme.typography.labelSmall,
                             color = flowColors.subtleText,
                             maxLines = 1
@@ -1110,7 +1135,7 @@ private fun CompactPeriodSummaryCard(
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "Uang Keluar",
+                            text = tr("Uang Keluar", "Expense"),
                             style = MaterialTheme.typography.labelSmall,
                             color = flowColors.subtleText,
                             maxLines = 1
@@ -1147,7 +1172,7 @@ private fun CompactPeriodSummaryCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Bersih ($periodLabel):",
+                    text = tr("Bersih ($periodLabel):", "Net ($periodLabel):"),
                     style = MaterialTheme.typography.labelSmall,
                     color = flowColors.subtleText,
                     maxLines = 1,

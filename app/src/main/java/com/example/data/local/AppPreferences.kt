@@ -13,10 +13,21 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "inout_flow_prefs")
 
-enum class ThemeMode(val key: String, val label: String) {
-    SYSTEM("system", "Ikuti Sistem"),
-    LIGHT("light", "Terang"),
-    DARK("dark", "Gelap");
+enum class AppLanguage(val code: String, val nativeLabel: String, val badge: String) {
+    INDONESIAN("id", "Bahasa Indonesia", "ID"),
+    ENGLISH("en", "English", "EN");
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage = entries.firstOrNull { it.code == code } ?: INDONESIAN
+    }
+}
+
+enum class ThemeMode(val key: String, val label: String, val labelEn: String) {
+    SYSTEM("system", "Ikuti Sistem", "System"),
+    LIGHT("light", "Terang", "Light"),
+    DARK("dark", "Gelap", "Dark");
+
+    fun displayLabel(language: AppLanguage): String = if (language == AppLanguage.ENGLISH) labelEn else label
 
     companion object {
         fun fromKey(key: String?): ThemeMode = entries.firstOrNull { it.key == key } ?: SYSTEM
@@ -26,38 +37,45 @@ enum class ThemeMode(val key: String, val label: String) {
 enum class ThemePreset(
     val key: String,
     val label: String,
+    val labelEn: String,
     val lightAccentHex: Long,
     val darkAccentHex: Long
 ) {
-    OCEAN_TEAL("ocean_teal", "Teal Laut", 0xFF0F3D3EL, 0xFF2DD4BFL),
-    ROYAL_INDIGO("royal_indigo", "Indigo", 0xFF312E81L, 0xFF818CF8L),
-    EMERALD_FOREST("emerald_forest", "Zamrud", 0xFF065F46L, 0xFF34D399L),
-    SUNSET_AMBER("sunset_amber", "Amber", 0xFFB45309L, 0xFFFBBF24L),
-    ROSE_BERRY("rose_berry", "Mawar", 0xFF9F1239L, 0xFFFB7185L),
-    SLATE_MONO("slate_mono", "Monokrom", 0xFF1E293BL, 0xFFCBD5E1L);
+    OCEAN_TEAL("ocean_teal", "Teal Laut", "Ocean Teal", 0xFF0F3D3EL, 0xFF2DD4BFL),
+    ROYAL_INDIGO("royal_indigo", "Indigo", "Royal Indigo", 0xFF312E81L, 0xFF818CF8L),
+    EMERALD_FOREST("emerald_forest", "Zamrud", "Emerald", 0xFF065F46L, 0xFF34D399L),
+    SUNSET_AMBER("sunset_amber", "Amber", "Sunset Amber", 0xFFB45309L, 0xFFFBBF24L),
+    ROSE_BERRY("rose_berry", "Mawar", "Rose Berry", 0xFF9F1239L, 0xFFFB7185L),
+    SLATE_MONO("slate_mono", "Monokrom", "Monochrome", 0xFF1E293BL, 0xFFCBD5E1L);
+
+    fun displayLabel(language: AppLanguage): String = if (language == AppLanguage.ENGLISH) labelEn else label
 
     companion object {
         fun fromKey(key: String?): ThemePreset = entries.firstOrNull { it.key == key } ?: OCEAN_TEAL
     }
 }
 
-enum class AppFontOption(val key: String, val label: String, val tagline: String) {
-    PLUS_JAKARTA("plus_jakarta", "Plus Jakarta", "Default modern"),
-    INTER("inter", "Inter", "Bersih & tajam"),
-    OUTFIT("outfit", "Outfit", "Geometris halus"),
-    SPACE_GROTESK("space_grotesk", "Space Grotesk", "Tegas & unik"),
-    JETBRAINS_MONO("jetbrains_mono", "JetBrains Mono", "Gaya monospace");
+enum class AppFontOption(val key: String, val label: String, val tagline: String, val taglineEn: String) {
+    PLUS_JAKARTA("plus_jakarta", "Plus Jakarta", "Default modern", "Modern default"),
+    INTER("inter", "Inter", "Bersih & tajam", "Clean & crisp"),
+    OUTFIT("outfit", "Outfit", "Geometris halus", "Soft geometric"),
+    SPACE_GROTESK("space_grotesk", "Space Grotesk", "Tegas & unik", "Bold & distinctive"),
+    JETBRAINS_MONO("jetbrains_mono", "JetBrains Mono", "Gaya monospace", "Monospace style");
+
+    fun displayTagline(language: AppLanguage): String = if (language == AppLanguage.ENGLISH) taglineEn else tagline
 
     companion object {
         fun fromKey(key: String?): AppFontOption = entries.firstOrNull { it.key == key } ?: PLUS_JAKARTA
     }
 }
 
-enum class FontSizeOption(val key: String, val label: String, val scale: Float) {
-    SMALL("small", "Kecil", 0.88f),
-    NORMAL("normal", "Normal", 1.00f),
-    LARGE("large", "Besar", 1.12f),
-    EXTRA_LARGE("extra_large", "Ekstra", 1.24f);
+enum class FontSizeOption(val key: String, val label: String, val labelEn: String, val scale: Float) {
+    SMALL("small", "Kecil", "Small", 0.88f),
+    NORMAL("normal", "Normal", "Normal", 1.00f),
+    LARGE("large", "Besar", "Large", 1.12f),
+    EXTRA_LARGE("extra_large", "Ekstra", "Extra", 1.24f);
+
+    fun displayLabel(language: AppLanguage): String = if (language == AppLanguage.ENGLISH) labelEn else label
 
     companion object {
         fun fromKey(key: String?): FontSizeOption = entries.firstOrNull { it.key == key } ?: NORMAL
@@ -68,7 +86,8 @@ data class AppearanceConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themePreset: ThemePreset = ThemePreset.OCEAN_TEAL,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
-    val fontSize: FontSizeOption = FontSizeOption.NORMAL
+    val fontSize: FontSizeOption = FontSizeOption.NORMAL,
+    val language: AppLanguage = AppLanguage.INDONESIAN
 )
 
 class AppPreferences(private val context: Context) {
@@ -79,6 +98,7 @@ class AppPreferences(private val context: Context) {
         val THEME_PRESET = stringPreferencesKey("theme_preset")
         val FONT_OPTION = stringPreferencesKey("font_option")
         val FONT_SIZE = stringPreferencesKey("font_size")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
         val INITIAL_SEEDED = booleanPreferencesKey("initial_seeded")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
@@ -99,7 +119,8 @@ class AppPreferences(private val context: Context) {
             themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             themePreset = ThemePreset.fromKey(prefs[Keys.THEME_PRESET]),
             fontOption = AppFontOption.fromKey(prefs[Keys.FONT_OPTION]),
-            fontSize = FontSizeOption.fromKey(prefs[Keys.FONT_SIZE])
+            fontSize = FontSizeOption.fromKey(prefs[Keys.FONT_SIZE]),
+            language = AppLanguage.fromCode(prefs[Keys.APP_LANGUAGE])
         )
     }
 
@@ -150,6 +171,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setFontSize(size: FontSizeOption) {
         context.dataStore.edit { prefs ->
             prefs[Keys.FONT_SIZE] = size.key
+        }
+    }
+
+    suspend fun setLanguage(language: AppLanguage) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE] = language.code
         }
     }
 

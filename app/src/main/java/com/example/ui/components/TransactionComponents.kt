@@ -67,6 +67,7 @@ import com.example.domain.TransactionWithDetails
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
 import com.example.ui.theme.MoneyRowStyle
+import com.example.ui.theme.tr
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 import java.io.File
@@ -211,12 +212,12 @@ fun TransactionDetailSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.category?.name ?: "Kategori",
+                        text = item.category?.name ?: tr("Kategori", "Category"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (isIn) "Uang Masuk (IN)" else "Uang Keluar (OUT)",
+                        text = if (isIn) tr("Uang Masuk (IN)", "Income (IN)") else tr("Uang Keluar (OUT)", "Expense (OUT)"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isIn) flowColors.inflow else flowColors.outflow
                     )
@@ -260,16 +261,16 @@ fun TransactionDetailSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            DetailRow("Buku Kas", item.book?.name ?: "-")
+            DetailRow(tr("Buku Kas", "Cash Book"), item.book?.name ?: "-")
             HorizontalDivider(color = flowColors.cardBorder, modifier = Modifier.padding(vertical = 8.dp))
-            DetailRow("Catatan", tx.note.ifBlank { "Tidak ada catatan" })
+            DetailRow(tr("Catatan", "Note"), tx.note.ifBlank { tr("Tidak ada catatan", "No note") })
 
             if (!tx.attachmentPath.isNullOrBlank()) {
                 val receiptFile = remember(tx.attachmentPath) { File(tx.attachmentPath) }
                 if (receiptFile.exists()) {
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Lampiran Bukti / Struk",
+                        text = tr("Lampiran Bukti / Struk", "Receipt Attachment"),
                         style = MaterialTheme.typography.labelMedium,
                         color = flowColors.subtleText
                     )
@@ -305,7 +306,7 @@ fun TransactionDetailSheet(
                 ) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Hapus")
+                    Text(tr("Hapus", "Delete"))
                 }
                 Button(
                     onClick = onEdit,
@@ -317,7 +318,7 @@ fun TransactionDetailSheet(
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Ubah")
+                    Text(tr("Ubah", "Edit"))
                 }
             }
         }
@@ -326,9 +327,14 @@ fun TransactionDetailSheet(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Hapus Transaksi?") },
+            title = { Text(tr("Hapus Transaksi?", "Delete Transaction?")) },
             text = {
-                Text("Transaksi ${item.category?.name ?: ""} sebesar ${FormatUtils.formatRupiah(tx.amount, currency = currency)} akan dihapus permanen dan saldo langsung disesuaikan.")
+                Text(
+                    tr(
+                        "Transaksi ${item.category?.name ?: ""} sebesar ${FormatUtils.formatRupiah(tx.amount, currency = currency)} akan dihapus permanen dan saldo langsung disesuaikan.",
+                        "Transaction ${item.category?.name ?: ""} of ${FormatUtils.formatRupiah(tx.amount, currency = currency)} will be permanently deleted and your balance adjusted."
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -338,12 +344,12 @@ fun TransactionDetailSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
                 ) {
-                    Text("Ya, Hapus")
+                    Text(tr("Ya, Hapus", "Yes, Delete"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -437,13 +443,16 @@ fun BookSwitcherSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "Pilih Buku Kas",
+                text = tr("Pilih Buku Kas", "Select Cash Book"),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Saldo dan ringkasan otomatis menyesuaikan buku aktif",
+                text = tr(
+                    "Saldo dan ringkasan otomatis menyesuaikan buku aktif",
+                    "Balance and summaries automatically follow the active book"
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = flowColors.subtleText
             )
@@ -498,7 +507,7 @@ fun BookSwitcherSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${stats.transactionCount} transaksi",
+                                    text = tr("${stats.transactionCount} transaksi", "${stats.transactionCount} tx"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText
                                 )
@@ -513,13 +522,13 @@ fun BookSwitcherSheet(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = Icons.Rounded.CheckCircle,
-                                            contentDescription = "Aktif",
+                                            contentDescription = tr("Aktif", "Active"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(Modifier.width(3.dp))
                                         Text(
-                                            text = "Aktif",
+                                            text = tr("Aktif", "Active"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -545,7 +554,7 @@ fun BookSwitcherSheet(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Buat Buku Kas Baru")
+                Text(tr("Buat Buku Kas Baru", "Create New Cash Book"))
             }
         }
     }

@@ -58,6 +58,7 @@ import com.example.ui.components.CategoryVisuals
 import com.example.ui.components.TransactionRowItem
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyRowStyle
+import com.example.ui.theme.tr
 import com.example.util.FormatUtils
 
 @Composable
@@ -98,12 +99,15 @@ fun HistoryScreen(
         ) {
             Column {
                 Text(
-                    text = "Riwayat Transaksi",
+                    text = tr("Riwayat Transaksi", "Transaction History"),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${uiState.filteredHistoryCount} transaksi ditampilkan",
+                    text = tr(
+                        "${uiState.filteredHistoryCount} transaksi ditampilkan",
+                        "${uiState.filteredHistoryCount} transactions shown"
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = flowColors.subtleText
                 )
@@ -148,7 +152,7 @@ fun HistoryScreen(
         OutlinedTextField(
             value = filters.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Cari catatan, kategori, atau nominal...") },
+            placeholder = { Text(tr("Cari catatan, kategori, atau nominal...", "Search notes, category, or amount...")) },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Rounded.Search,
@@ -184,21 +188,21 @@ fun HistoryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             HistoryFilterChip(
-                label = "Semua",
+                label = tr("Semua", "All"),
                 selected = filters.flowType == null,
                 selectedColor = MaterialTheme.colorScheme.primary,
                 onClick = { onFlowFilterChange(null) },
                 testTag = "filter_flow_all"
             )
             HistoryFilterChip(
-                label = "Masuk (IN)",
+                label = tr("Masuk (IN)", "Income (IN)"),
                 selected = filters.flowType == FlowType.IN,
                 selectedColor = flowColors.inflow,
                 onClick = { onFlowFilterChange(FlowType.IN) },
                 testTag = "filter_flow_in"
             )
             HistoryFilterChip(
-                label = "Keluar (OUT)",
+                label = tr("Keluar (OUT)", "Expense (OUT)"),
                 selected = filters.flowType == FlowType.OUT,
                 selectedColor = flowColors.outflow,
                 onClick = { onFlowFilterChange(FlowType.OUT) },
@@ -235,7 +239,7 @@ fun HistoryScreen(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = selectedCategory?.name ?: "Semua Kategori",
+                            text = selectedCategory?.name ?: tr("Semua Kategori", "All Categories"),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selectedCategory != null) CategoryVisuals.parseColor(selectedCategory.color)
                             else MaterialTheme.colorScheme.onSurface
@@ -247,7 +251,7 @@ fun HistoryScreen(
                     onDismissRequest = { showCategoryDropdown = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Semua Kategori") },
+                        text = { Text(tr("Semua Kategori", "All Categories")) },
                         onClick = {
                             onCategoryFilterChange(null)
                             showCategoryDropdown = false
@@ -276,7 +280,7 @@ fun HistoryScreen(
 
             // Period scope chip
             HistoryFilterChip(
-                label = if (filters.limitToSelectedPeriod) uiState.periodFilter.displayLabel() else "Semua Waktu",
+                label = if (filters.limitToSelectedPeriod) uiState.periodFilter.displayLabel(uiState.language) else tr("Semua Waktu", "All Time"),
                 selected = filters.limitToSelectedPeriod,
                 selectedColor = MaterialTheme.colorScheme.secondary,
                 onClick = { onPeriodScopeToggle(!filters.limitToSelectedPeriod) },
@@ -313,16 +317,22 @@ fun HistoryScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Tidak ada transaksi ditemukan",
+                        text = tr("Tidak ada transaksi ditemukan", "No transactions found"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (filters.query.isNotBlank() || filters.flowType != null || filters.categoryId != null) {
-                            "Coba ubah kata kunci pencarian atau filter periode."
+                            tr(
+                                "Coba ubah kata kunci pencarian atau filter periode.",
+                                "Try adjusting your search keywords or period filter."
+                            )
                         } else {
-                            "Tekan tombol + di pojok kanan bawah untuk mencatat transaksi pertama."
+                            tr(
+                                "Tekan tombol + di pojok kanan bawah untuk mencatat transaksi pertama.",
+                                "Tap the + button in the bottom corner to record your first transaction."
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText

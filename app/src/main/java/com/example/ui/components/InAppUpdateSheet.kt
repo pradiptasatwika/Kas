@@ -84,6 +84,7 @@ import com.example.data.update.InAppUpdateManager
 import com.example.data.update.ReleaseInfo
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyRowStyle
+import com.example.ui.theme.tr
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -163,7 +164,7 @@ fun InAppUpdateSheet(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Pembaruan KasFlo",
+                        text = tr("Pembaruan KasFlo", "KasFlo Update"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -288,7 +289,10 @@ fun UpdateStatusBanner(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Mengunduh KasFlo v${state.release.versionName} • $pct%",
+                                text = tr(
+                                    "Mengunduh KasFlo v${state.release.versionName} • $pct%",
+                                    "Downloading KasFlo v${state.release.versionName} • $pct%"
+                                ),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -298,7 +302,7 @@ fun UpdateStatusBanner(
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Detail",
+                            text = tr("Detail", "Details"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -352,7 +356,10 @@ fun UpdateStatusBanner(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "KasFlo v${state.release.versionName} siap dipasang",
+                            text = tr(
+                                "KasFlo v${state.release.versionName} siap dipasang",
+                                "KasFlo v${state.release.versionName} ready to install"
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -360,7 +367,10 @@ fun UpdateStatusBanner(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Unduhan selesai • Ketuk untuk pasang",
+                            text = tr(
+                                "Unduhan selesai • Ketuk untuk pasang",
+                                "Download complete • Tap to install"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = flowColors.subtleText,
                             maxLines = 1,
@@ -378,7 +388,7 @@ fun UpdateStatusBanner(
                         modifier = Modifier.testTag("banner_install_restart_button")
                     ) {
                         Text(
-                            text = "Pasang",
+                            text = tr("Pasang", "Install"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -449,13 +459,16 @@ private fun CheckingUpdateVisual() {
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "Memeriksa pembaruan terbaru...",
+            text = tr("Memeriksa pembaruan terbaru...", "Checking for updates..."),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "Versi terpasang saat ini: v${BuildConfig.VERSION_NAME}",
+            text = tr(
+                "Versi terpasang saat ini: v${BuildConfig.VERSION_NAME}",
+                "Currently installed version: v${BuildConfig.VERSION_NAME}"
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText
         )
@@ -515,7 +528,7 @@ private fun UpdateAvailableVisual(
         Spacer(Modifier.height(14.dp))
 
         Text(
-            text = "Apa yang Baru",
+            text = tr("Apa yang Baru", "What's New"),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -556,7 +569,10 @@ private fun UpdateAvailableVisual(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Unduh bisa berjalan di latar belakang sambil tetap pakai KasFlo. File APK dihapus otomatis setelah selesai.",
+                text = tr(
+                    "Unduh bisa berjalan di latar belakang sambil tetap pakai KasFlo. File APK dihapus otomatis setelah selesai.",
+                    "Download can run in the background while you keep using KasFlo. The APK file is deleted automatically afterward."
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = flowColors.subtleText
             )
@@ -575,7 +591,7 @@ private fun UpdateAvailableVisual(
                     .weight(0.9f)
                     .height(50.dp)
             ) {
-                Text("Nanti Saja")
+                Text(tr("Nanti Saja", "Later"))
             }
             Button(
                 onClick = onStartDownload,
@@ -589,7 +605,7 @@ private fun UpdateAvailableVisual(
                     .height(50.dp)
                     .testTag("start_download_update_button")
             ) {
-                Text("Unduh Pembaruan", fontWeight = FontWeight.Bold)
+                Text(tr("Unduh Pembaruan", "Download Update"), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -694,13 +710,17 @@ private fun DownloadingUpdateVisual(
         Spacer(Modifier.height(16.dp))
 
         Text(
-            text = "Mengunduh KasFlo v${state.release.versionName}",
+            text = tr(
+                "Mengunduh KasFlo v${state.release.versionName}",
+                "Downloading KasFlo v${state.release.versionName}"
+            ),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(4.dp))
+        val speedUnit = tr("/dtk", "/s")
         Text(
-            text = "${InAppUpdateManager.formatBytes(state.bytesDownloaded)} / ${InAppUpdateManager.formatBytes(state.totalBytes)} • ${InAppUpdateManager.formatBytes(state.speedBytesPerSec)}/dtk",
+            text = "${InAppUpdateManager.formatBytes(state.bytesDownloaded)} / ${InAppUpdateManager.formatBytes(state.totalBytes)} • ${InAppUpdateManager.formatBytes(state.speedBytesPerSec)}$speedUnit",
             style = MoneyRowStyle,
             color = flowColors.subtleText
         )
@@ -744,7 +764,7 @@ private fun DownloadingUpdateVisual(
                     .height(48.dp)
                     .testTag("cancel_download_update_button")
             ) {
-                Text("Batalkan", maxLines = 1)
+                Text(tr("Batalkan", "Cancel"), maxLines = 1)
             }
             Button(
                 onClick = onMinimize,
@@ -754,7 +774,7 @@ private fun DownloadingUpdateVisual(
                     .height(48.dp)
                     .testTag("minimize_download_update_button")
             ) {
-                Text("Lanjut di Latar Belakang", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(tr("Lanjut di Latar Belakang", "Continue in Background"), fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -801,7 +821,10 @@ private fun ReadyToInstallVisual(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "KasFlo v${release.versionName} Siap Dipasang!",
+            text = tr(
+                "KasFlo v${release.versionName} Siap Dipasang!",
+                "KasFlo v${release.versionName} Ready to Install!"
+            ),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -809,7 +832,10 @@ private fun ReadyToInstallVisual(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Paket pembaruan sudah selesai diunduh. Saat Anda menekan tombol di bawah, aplikasi akan menutup sesaat selama pemasangan lalu muncul notifikasi untuk langsung membuka kembali KasFlo.",
+            text = tr(
+                "Paket pembaruan sudah selesai diunduh. Saat Anda menekan tombol di bawah, aplikasi akan menutup sesaat selama pemasangan lalu muncul notifikasi untuk langsung membuka kembali KasFlo.",
+                "The update package has finished downloading. When you tap below, the app will close briefly during installation and show a notification to reopen KasFlo right away."
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText,
             textAlign = TextAlign.Center
@@ -826,7 +852,7 @@ private fun ReadyToInstallVisual(
                     .weight(0.85f)
                     .height(50.dp)
             ) {
-                Text("Nanti")
+                Text(tr("Nanti", "Later"))
             }
             Button(
                 onClick = onInstallNow,
@@ -842,7 +868,7 @@ private fun ReadyToInstallVisual(
             ) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Pasang & Restart", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(tr("Pasang & Restart", "Install & Restart"), fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
@@ -877,13 +903,16 @@ private fun PermissionRequiredVisual(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Izin Pemasangan Diperlukan",
+            text = tr("Izin Pemasangan Diperlukan", "Install Permission Required"),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "KasFlo v${release.versionName} sudah selesai diunduh! Aktifkan izin \"Izinkan dari sumber ini\" satu kali saja agar aplikasi bisa memasang pembaruan langsung.",
+            text = tr(
+                "KasFlo v${release.versionName} sudah selesai diunduh! Aktifkan izin \"Izinkan dari sumber ini\" satu kali saja agar aplikasi bisa memasang pembaruan langsung.",
+                "KasFlo v${release.versionName} is downloaded! Enable \"Allow from this source\" once so the app can install updates directly."
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText,
             textAlign = TextAlign.Center
@@ -900,7 +929,7 @@ private fun PermissionRequiredVisual(
                     .weight(0.85f)
                     .height(48.dp)
             ) {
-                Text("Batal")
+                Text(tr("Batal", "Cancel"))
             }
             Button(
                 onClick = onOpenSettings,
@@ -910,7 +939,7 @@ private fun PermissionRequiredVisual(
                     .height(48.dp)
                     .testTag("open_install_permission_button")
             ) {
-                Text("Izinkan Instalasi", fontWeight = FontWeight.Bold)
+                Text(tr("Izinkan Instalasi", "Allow Installation"), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1008,9 +1037,15 @@ private fun InstallingUpdateVisual(
 
         Text(
             text = if (state.awaitingUserConfirm) {
-                "Memasang KasFlo v${state.release.versionName}..."
+                tr(
+                    "Memasang KasFlo v${state.release.versionName}...",
+                    "Installing KasFlo v${state.release.versionName}..."
+                )
             } else {
-                "Menyiapkan Paket Instalasi (${(state.prepareProgress * 100f).roundToInt()}%)"
+                tr(
+                    "Menyiapkan Paket Instalasi (${(state.prepareProgress * 100f).roundToInt()}%)",
+                    "Preparing Install Package (${(state.prepareProgress * 100f).roundToInt()}%)"
+                )
             },
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
@@ -1019,9 +1054,15 @@ private fun InstallingUpdateVisual(
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (state.awaitingUserConfirm) {
-                "Konfirmasi pemasangan pada dialog sistem. File APK unduhan akan otomatis dihapus setelah selesai."
+                tr(
+                    "Konfirmasi pemasangan pada dialog sistem. File APK unduhan akan otomatis dihapus setelah selesai.",
+                    "Confirm installation in the system dialog. The downloaded APK will be removed automatically when finished."
+                )
             } else {
-                "Memverifikasi dan menyalin paket APK ke Android PackageInstaller..."
+                tr(
+                    "Memverifikasi dan menyalin paket APK ke Android PackageInstaller...",
+                    "Verifying and copying APK package to Android PackageInstaller..."
+                )
             },
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText,
@@ -1071,7 +1112,7 @@ private fun CompletedUpdateVisual(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Pembaruan Selesai!",
+            text = tr("Pembaruan Selesai!", "Update Complete!"),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -1094,7 +1135,7 @@ private fun CompletedUpdateVisual(
                     .weight(0.85f)
                     .height(48.dp)
             ) {
-                Text("Tutup")
+                Text(tr("Tutup", "Close"))
             }
             Button(
                 onClick = onRestartApp,
@@ -1110,7 +1151,7 @@ private fun CompletedUpdateVisual(
             ) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Restart Aplikasi", fontWeight = FontWeight.Bold)
+                Text(tr("Restart Aplikasi", "Restart App"), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1144,13 +1185,16 @@ private fun UpToDateVisual(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Aplikasi Sudah Paling Baru",
+            text = tr("Aplikasi Sudah Paling Baru", "App Is Up to Date"),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "KasFlo v$currentVersion adalah versi terbaru yang tersedia.",
+            text = tr(
+                "KasFlo v$currentVersion adalah versi terbaru yang tersedia.",
+                "KasFlo v$currentVersion is the latest available version."
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = flowColors.subtleText,
             textAlign = TextAlign.Center
@@ -1163,7 +1207,7 @@ private fun UpToDateVisual(
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
-            Text("Mantap")
+            Text(tr("Mantap", "Great"))
         }
     }
 }
@@ -1198,7 +1242,7 @@ private fun ErrorUpdateVisual(
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            text = "Pembaruan Belum Berhasil",
+            text = tr("Pembaruan Belum Berhasil", "Update Failed"),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -1221,7 +1265,7 @@ private fun ErrorUpdateVisual(
                     .weight(1f)
                     .height(48.dp)
             ) {
-                Text("Tutup")
+                Text(tr("Tutup", "Close"))
             }
             if (canRetry) {
                 Button(
@@ -1231,7 +1275,7 @@ private fun ErrorUpdateVisual(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Text("Coba Lagi")
+                    Text(tr("Coba Lagi", "Try Again"))
                 }
             }
         }

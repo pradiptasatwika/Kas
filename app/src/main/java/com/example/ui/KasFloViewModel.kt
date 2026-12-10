@@ -14,6 +14,7 @@ import com.example.data.backup.ExcelImportManager
 import com.example.data.backup.SpreadsheetImportPreview
 import com.example.data.backup.SpreadsheetParseResult
 import com.example.data.local.AppFontOption
+import com.example.data.local.AppLanguage
 import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
@@ -77,6 +78,7 @@ data class KasFloUiState(
     val themePreset: ThemePreset = ThemePreset.OCEAN_TEAL,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     val fontSize: FontSizeOption = FontSizeOption.NORMAL,
+    val language: AppLanguage = AppLanguage.INDONESIAN,
     val hideBalance: Boolean = false,
     val activeBook: BookEntity? = null,
     val activeBooks: List<BookWithStats> = emptyList(),
@@ -252,6 +254,7 @@ class KasFloViewModel(
         _isInitialized,
         repository.hideBalance
     ) { bundle, periodFilter, historyFilters, initialized, hideBalance ->
+        DateUtils.currentLanguage = bundle.appearance.language
         val bookStats = CashflowCalculator.calculateBookStats(bundle.books, bundle.transactions)
         val activeBooks = bookStats.filter { !it.book.isArchived }
         val archivedBooks = bookStats.filter { it.book.isArchived }
@@ -348,6 +351,7 @@ class KasFloViewModel(
             themePreset = bundle.appearance.themePreset,
             fontOption = bundle.appearance.fontOption,
             fontSize = bundle.appearance.fontSize,
+            language = bundle.appearance.language,
             hideBalance = hideBalance,
             activeBook = activeBook,
             activeBooks = activeBooks,
@@ -425,6 +429,17 @@ class KasFloViewModel(
         viewModelScope.launch { repository.setFontSize(size) }
     }
 
+    fun setLanguage(language: AppLanguage) {
+        DateUtils.currentLanguage = language
+        viewModelScope.launch {
+            repository.setLanguage(language)
+            showMessage(
+                if (language == AppLanguage.ENGLISH) "Language changed to English"
+                else "Bahasa diubah ke Bahasa Indonesia"
+            )
+        }
+    }
+
     fun cycleThemeMode() {
         val next = when (uiState.value.themeMode) {
             ThemeMode.SYSTEM -> ThemeMode.LIGHT
@@ -432,7 +447,9 @@ class KasFloViewModel(
             ThemeMode.DARK -> ThemeMode.SYSTEM
         }
         setThemeMode(next)
-        showMessage("Tema: ${next.label}")
+        val lang = uiState.value.language
+        val prefix = if (lang == AppLanguage.ENGLISH) "Theme" else "Tema"
+        showMessage("$prefix: ${next.displayLabel(lang)}")
     }
 
     fun selectBook(bookId: Long) {

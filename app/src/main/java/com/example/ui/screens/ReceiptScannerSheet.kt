@@ -77,6 +77,8 @@ import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.ReceiptCameraController
 import com.example.ui.components.ReceiptCameraPreview
 import com.example.ui.components.rememberReceiptCameraController
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.tr
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -146,6 +148,8 @@ fun ReceiptScannerDialog(
     var scannerError by remember { mutableStateOf<String?>(null) }
     var isSavingAttachment by remember { mutableStateOf(false) }
 
+    val appLanguage = LocalAppLanguage.current
+
     fun runOcrOnUri(uri: Uri, highContrast: Boolean) {
         scannerError = null
         step = ScannerScreenStep.Scanning(uri)
@@ -159,7 +163,11 @@ fun ReceiptScannerDialog(
                 )
                 step = ScannerScreenStep.Review(imageUri = uri, result = parsed)
             } catch (e: Exception) {
-                scannerError = e.localizedMessage ?: "Gagal membaca nota. Coba ambil foto lebih jelas."
+                scannerError = e.localizedMessage ?: tr(
+                    appLanguage,
+                    "Gagal membaca nota. Coba ambil foto lebih jelas.",
+                    "Failed to read receipt. Try taking a clearer photo."
+                )
                 step = ScannerScreenStep.Camera
             }
         }
@@ -343,7 +351,7 @@ private fun CameraCaptureContent(
                 }
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    text = "Scan Nota & Tulisan (Offline)",
+                    text = tr("Scan Nota & Tulisan (Offline)", "Scan Receipt & Notes (Offline)"),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -351,7 +359,10 @@ private fun CameraCaptureContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Izinkan akses kamera untuk memotret struk atau catatan tulisan tangan langsung, atau pilih foto dari galeri tanpa izin kamera.",
+                    text = tr(
+                        "Izinkan akses kamera untuk memotret struk atau catatan tulisan tangan langsung, atau pilih foto dari galeri tanpa izin kamera.",
+                        "Allow camera access to capture receipts or handwritten notes directly, or choose a photo from your gallery without camera permission."
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -367,7 +378,7 @@ private fun CameraCaptureContent(
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Izinkan Kamera", fontWeight = FontWeight.Bold)
+                    Text(tr("Izinkan Kamera", "Allow Camera"), fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
@@ -380,7 +391,7 @@ private fun CameraCaptureContent(
                 ) {
                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Pilih Foto / Screenshot dari Galeri", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Pilih Foto / Screenshot dari Galeri", "Pick Photo / Screenshot from Gallery"), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -417,7 +428,7 @@ private fun CameraCaptureContent(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "Scan Nota & Tulisan",
+                    text = tr("Scan Nota & Tulisan", "Scan Receipt & Notes"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -501,7 +512,10 @@ private fun CameraCaptureContent(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
                 ) {
                     Text(
-                        text = "Posisikan nota / tulisan di bingkai • ketuk layar untuk fokus",
+                        text = tr(
+                            "Posisikan nota / tulisan di bingkai • ketuk layar untuk fokus",
+                            "Align receipt / note in frame • tap screen to focus"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.92f),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -539,7 +553,7 @@ private fun CameraCaptureContent(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Galeri",
+                            text = tr("Galeri", "Gallery"),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White
                         )
@@ -598,14 +612,14 @@ private fun CameraCaptureContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Contrast,
-                                contentDescription = "Mode kontras tinggi untuk nota pudar",
+                                contentDescription = tr("Mode kontras tinggi untuk nota pudar", "High contrast mode for faded receipts"),
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (preferHighContrast) "Kontras ON" else "Struk Pudar",
+                            text = if (preferHighContrast) tr("Kontras ON", "Contrast ON") else tr("Struk Pudar", "Faded Receipt"),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (preferHighContrast) Color(0xFF34D399) else Color.White
                         )
@@ -658,7 +672,11 @@ private fun ScanningProgressContent(
                 )
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = if (highContrast) "Membaca dengan Kontras Tinggi..." else "Membaca Nota Secara Offline...",
+                    text = if (highContrast) {
+                        tr("Membaca dengan Kontras Tinggi...", "Scanning with High Contrast...")
+                    } else {
+                        tr("Membaca Nota Secara Offline...", "Scanning Receipt Offline...")
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -666,14 +684,17 @@ private fun ScanningProgressContent(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Mengekstrak nominal, tanggal, item & kategori langsung di perangkat",
+                    text = tr(
+                        "Mengekstrak nominal, tanggal, item & kategori langsung di perangkat",
+                        "Extracting amount, date, items & category directly on-device"
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(12.dp))
                 TextButton(onClick = onCancel) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         }

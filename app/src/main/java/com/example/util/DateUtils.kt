@@ -1,11 +1,15 @@
 package com.example.util
 
+import com.example.data.local.AppLanguage
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 object DateUtils {
+    @Volatile
+    var currentLanguage: AppLanguage = AppLanguage.INDONESIAN
+
     private val isoFormat = ThreadLocal.withInitial {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
     }
@@ -13,17 +17,37 @@ object DateUtils {
         SimpleDateFormat("HH:mm", Locale.US)
     }
     private val indonesianLocale = Locale("id", "ID")
-    private val monthNamesShort = arrayOf(
+    private val monthNamesShortId = arrayOf(
         "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
         "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
     )
-    private val monthNamesFull = arrayOf(
+    private val monthNamesShortEn = arrayOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    )
+    private val monthNamesFullId = arrayOf(
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
         "Juli", "Agustus", "September", "Oktober", "November", "Desember"
     )
-    private val dayNamesShort = arrayOf(
+    private val monthNamesFullEn = arrayOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+    private val dayNamesShortId = arrayOf(
         "", "Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"
     )
+    private val dayNamesShortEn = arrayOf(
+        "", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
+    )
+
+    private val monthNamesShort: Array<String>
+        get() = if (currentLanguage == AppLanguage.ENGLISH) monthNamesShortEn else monthNamesShortId
+
+    private val monthNamesFull: Array<String>
+        get() = if (currentLanguage == AppLanguage.ENGLISH) monthNamesFullEn else monthNamesFullId
+
+    private val dayNamesShort: Array<String>
+        get() = if (currentLanguage == AppLanguage.ENGLISH) dayNamesShortEn else dayNamesShortId
 
     fun todayIso(): String = formatIso(Calendar.getInstance())
 
@@ -128,9 +152,11 @@ object DateUtils {
             "$dayOfWeekName, $day $monthName $year"
         }
 
+        val todayLabel = if (currentLanguage == AppLanguage.ENGLISH) "Today" else "Hari Ini"
+        val yesterdayLabel = if (currentLanguage == AppLanguage.ENGLISH) "Yesterday" else "Kemarin"
         return when (isoDate) {
-            today -> "Hari Ini • $baseDate"
-            yesterday -> "Kemarin • $baseDate"
+            today -> "$todayLabel • $baseDate"
+            yesterday -> "$yesterdayLabel • $baseDate"
             else -> baseDate
         }
     }

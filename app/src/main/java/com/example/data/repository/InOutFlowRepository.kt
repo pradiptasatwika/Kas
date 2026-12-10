@@ -8,6 +8,7 @@ import com.example.data.backup.BackupPayload
 import com.example.data.backup.ExcelImportManager
 import com.example.data.backup.SpreadsheetImportPreview
 import com.example.data.local.AppFontOption
+import com.example.data.local.AppLanguage
 import com.example.data.local.AppPreferences
 import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
@@ -121,6 +122,7 @@ class InOutFlowRepository(
     suspend fun setThemePreset(preset: ThemePreset) = preferences.setThemePreset(preset)
     suspend fun setFontOption(font: AppFontOption) = preferences.setFontOption(font)
     suspend fun setFontSize(size: FontSizeOption) = preferences.setFontSize(size)
+    suspend fun setLanguage(language: AppLanguage) = preferences.setLanguage(language)
     suspend fun setGithubRepo(repo: String) = preferences.setGithubRepo(repo)
     suspend fun setTutorialCompleted(completed: Boolean) = preferences.setTutorialCompleted(completed)
     suspend fun setWidgetBalanceScope(scope: String) = preferences.setWidgetBalanceScope(scope)

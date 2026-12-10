@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -79,6 +80,7 @@ import com.example.R
 import com.example.data.backup.BackupPayload
 import com.example.data.backup.SpreadsheetImportPreview
 import com.example.data.local.AppFontOption
+import com.example.data.local.AppLanguage
 import com.example.data.local.AppPreferences
 import com.example.data.local.FontSizeOption
 import com.example.data.local.ThemeMode
@@ -87,6 +89,7 @@ import com.example.data.update.ReleaseInfo
 import com.example.ui.KasFloUiState
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.fontFamilyFor
+import com.example.ui.theme.tr
 import com.example.util.DateUtils
 import com.example.util.FeedbackCategory
 import com.example.util.FeedbackHelper
@@ -100,6 +103,7 @@ fun SettingsDataScreen(
     pendingRestore: BackupPayload?,
     pendingExcelImport: SpreadsheetImportPreview?,
     restoreError: String?,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemePreset: (ThemePreset) -> Unit,
     onSelectFontOption: (AppFontOption) -> Unit,
@@ -193,7 +197,10 @@ fun SettingsDataScreen(
                         }
                     }
                     Text(
-                        text = "Data & Tampilan • 100% offline-first di SQLite lokal",
+                        text = tr(
+                            "Data & Tampilan • 100% offline-first di SQLite lokal",
+                            "Data & Appearance • 100% offline-first in local SQLite"
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText
                     )
@@ -201,17 +208,121 @@ fun SettingsDataScreen(
             }
         }
 
+        // App Language Switcher Card (Instant Live Switching)
+        item {
+            DashboardSectionCard(
+                title = tr("Bahasa Aplikasi", "App Language"),
+                subtitle = tr(
+                    "Pilih bahasa tampilan aplikasi • Berubah langsung tanpa restart",
+                    "Choose display language • Applies instantly without restart"
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = uiState.language == lang
+                        Surface(
+                            onClick = { onSelectLanguage(lang) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("language_option_${lang.code}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                                            } else {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = lang.badge,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = lang.nativeLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (lang == AppLanguage.INDONESIAN) "Indonesia" else "English (US)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+                                        } else {
+                                            flowColors.subtleText
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Translate,
+                                    contentDescription = null,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        flowColors.subtleText
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Theme, Color Preset, Font & Font Size Card
         item {
             DashboardSectionCard(
-                title = "Tema & Tipografi",
-                subtitle = "Atur mode warna, preset tema, gaya font, dan ukuran teks"
+                title = tr("Tema & Tipografi", "Theme & Typography"),
+                subtitle = tr(
+                    "Atur mode warna, preset tema, gaya font, dan ukuran teks",
+                    "Customize color mode, theme preset, font style, and text size"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // 1. Light / Dark / System Mode
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Mode Layar",
+                            text = tr("Mode Layar", "Display Mode"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -238,7 +349,7 @@ fun SettingsDataScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = mode.label,
+                                            text = mode.displayLabel(uiState.language),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -254,7 +365,7 @@ fun SettingsDataScreen(
                     // 2. Color Theme Presets
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Preset Warna Tema",
+                            text = tr("Preset Warna Tema", "Theme Color Preset"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -308,7 +419,7 @@ fun SettingsDataScreen(
                                             }
                                         }
                                         Text(
-                                            text = preset.label,
+                                            text = preset.displayLabel(uiState.language),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurface,
@@ -323,7 +434,7 @@ fun SettingsDataScreen(
                     // 3. Font Family Picker (each option previews its own bundled font!)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Pilihan Font",
+                            text = tr("Pilihan Font", "Font Family"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -368,7 +479,7 @@ fun SettingsDataScreen(
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = option.tagline,
+                                            text = option.displayTagline(uiState.language),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f) else flowColors.subtleText,
                                             maxLines = 1
@@ -387,7 +498,7 @@ fun SettingsDataScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Ukuran Font",
+                                text = tr("Ukuran Font", "Font Size"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -421,7 +532,7 @@ fun SettingsDataScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = sizeOption.label,
+                                            text = sizeOption.displayLabel(uiState.language),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -448,7 +559,7 @@ fun SettingsDataScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Pratinjau teks & angka",
+                                    text = tr("Pratinjau teks & angka", "Text & number preview"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText
                                 )
@@ -468,14 +579,20 @@ fun SettingsDataScreen(
         // Home Screen Quick-Add Widget Card
         item {
             DashboardSectionCard(
-                title = "Widget Layar Utama",
-                subtitle = "Catat lewat jendela melayang tanpa buka aplikasi • Auto-sinkron"
+                title = tr("Widget Layar Utama", "Home Screen Widget"),
+                subtitle = tr(
+                    "Catat lewat jendela melayang tanpa buka aplikasi • Auto-sinkron",
+                    "Record via floating popup without opening the app • Auto-sync"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionTileButton(
                         icon = Icons.Rounded.Widgets,
-                        title = "Pasang Widget KasFlo Catat Cepat",
-                        subtitle = "Tampilan semi-transparan 80% + tombol instan + Masuk & - Keluar",
+                        title = tr("Pasang Widget KasFlo Catat Cepat", "Pin KasFlo Quick Add Widget"),
+                        subtitle = tr(
+                            "Tampilan semi-transparan 80% + tombol instan + Masuk & - Keluar",
+                            "80% frosted glass style + instant + Income & - Expense buttons"
+                        ),
                         accentColor = MaterialTheme.colorScheme.primary,
                         onClick = onPinHomeWidget,
                         testTag = "pin_home_widget_button"
@@ -483,12 +600,15 @@ fun SettingsDataScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Total Saldo yang Ditampilkan di Widget",
+                            text = tr("Total Saldo yang Ditampilkan di Widget", "Balance Displayed on Widget"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Pilih buku tertentu, ikuti buku aktif, atau total semua buku (bisa juga diganti langsung dengan mengetuk pill di widget).",
+                            text = tr(
+                                "Pilih buku tertentu, ikuti buku aktif, atau total semua buku (bisa juga diganti langsung dengan mengetuk pill di widget).",
+                                "Pick a specific book, follow the active book, or combine all books (you can also tap the pill on the widget)."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = flowColors.subtleText
                         )
@@ -499,7 +619,7 @@ fun SettingsDataScreen(
                         ) {
                             item {
                                 WidgetScopeChip(
-                                    label = "Semua Buku",
+                                    label = tr("Semua Buku", "All Books"),
                                     icon = Icons.Rounded.Layers,
                                     selected = widgetBalanceScope == AppPreferences.SCOPE_ALL_BOOKS,
                                     onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ALL_BOOKS) },
@@ -508,7 +628,7 @@ fun SettingsDataScreen(
                             }
                             item {
                                 WidgetScopeChip(
-                                    label = "Ikuti Buku Aktif",
+                                    label = tr("Ikuti Buku Aktif", "Follow Active Book"),
                                     icon = Icons.Rounded.Sync,
                                     selected = widgetBalanceScope == AppPreferences.SCOPE_ACTIVE_BOOK,
                                     onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ACTIVE_BOOK) },
@@ -534,22 +654,31 @@ fun SettingsDataScreen(
         // Interactive Tutorial & Feature Guide Card
         item {
             DashboardSectionCard(
-                title = "Panduan & Tutorial Fitur",
-                subtitle = "Kenali fungsi setiap tombol dan fitur KasFlo secara interaktif"
+                title = tr("Panduan & Tutorial Fitur", "Feature Guide & Tutorials"),
+                subtitle = tr(
+                    "Kenali fungsi setiap tombol dan fitur KasFlo secara interaktif",
+                    "Explore every button and feature in KasFlo interactively"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionTileButton(
                         icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        title = "Tur Sorotan Tombol (Highlight)",
-                        subtitle = "Sorot langsung tombol & menu di layar beserta fungsinya",
+                        title = tr("Tur Sorotan Tombol (Highlight)", "Button Spotlight Tour"),
+                        subtitle = tr(
+                            "Sorot langsung tombol & menu di layar beserta fungsinya",
+                            "Highlight buttons & menus on screen with quick tips"
+                        ),
                         accentColor = MaterialTheme.colorScheme.primary,
                         onClick = onStartSpotlightTour,
                         testTag = "start_spotlight_tour_button"
                     )
                     ActionTileButton(
                         icon = Icons.Rounded.TouchApp,
-                        title = "Simulasi Interaktif Fitur",
-                        subtitle = "Coba simulasi multi-buku, catat cepat, analitik, & widget",
+                        title = tr("Simulasi Interaktif Fitur", "Interactive Feature Sandbox"),
+                        subtitle = tr(
+                            "Coba simulasi multi-buku, catat cepat, analitik, & widget",
+                            "Try multi-book, quick add, analytics, & widget walkthrough"
+                        ),
                         accentColor = flowColors.inflow,
                         onClick = onOpenInteractiveGuide,
                         testTag = "open_interactive_guide_button"
@@ -561,14 +690,23 @@ fun SettingsDataScreen(
         // Export & Backup Card
         item {
             DashboardSectionCard(
-                title = "Ekspor & Backup Lokal",
-                subtitle = "${uiState.activeBooks.size + uiState.archivedBooks.size} buku kas • ${uiState.allCategories.size} kategori • ${uiState.totalTransactionCountAllBooks} transaksi"
+                title = tr("Ekspor & Backup Lokal", "Local Export & Backup"),
+                subtitle = tr(
+                    "${uiState.activeBooks.size + uiState.archivedBooks.size} buku kas • ${uiState.allCategories.size} kategori • ${uiState.totalTransactionCountAllBooks} transaksi",
+                    "${uiState.activeBooks.size + uiState.archivedBooks.size} cash books • ${uiState.allCategories.size} categories • ${uiState.totalTransactionCountAllBooks} transactions"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionTileButton(
                         icon = Icons.Rounded.FileDownload,
-                        title = "Ekspor CSV (Buku Aktif: ${uiState.activeBook?.name ?: "-"})",
-                        subtitle = "Siap dibuka di Excel atau Google Sheets",
+                        title = tr(
+                            "Ekspor CSV (Buku Aktif: ${uiState.activeBook?.name ?: "-"})",
+                            "Export CSV (Active Book: ${uiState.activeBook?.name ?: "-"})"
+                        ),
+                        subtitle = tr(
+                            "Siap dibuka di Excel atau Google Sheets",
+                            "Ready to open in Excel or Google Sheets"
+                        ),
                         accentColor = flowColors.inflow,
                         onClick = {
                             csvActiveBookOnly = true
@@ -578,8 +716,11 @@ fun SettingsDataScreen(
                     )
                     ActionTileButton(
                         icon = Icons.Rounded.Download,
-                        title = "Ekspor CSV (Semua Buku Kas)",
-                        subtitle = "Gabungkan seluruh transaksi dalam 1 file CSV",
+                        title = tr("Ekspor CSV (Semua Buku Kas)", "Export CSV (All Cash Books)"),
+                        subtitle = tr(
+                            "Gabungkan seluruh transaksi dalam 1 file CSV",
+                            "Combine all transactions into a single CSV file"
+                        ),
                         accentColor = MaterialTheme.colorScheme.primary,
                         onClick = {
                             csvActiveBookOnly = false
@@ -589,8 +730,11 @@ fun SettingsDataScreen(
                     )
                     ActionTileButton(
                         icon = Icons.Rounded.Download,
-                        title = "Backup Penuh (JSON)",
-                        subtitle = "Simpan seluruh buku kas, kategori, anggaran, & transaksi",
+                        title = tr("Backup Penuh (JSON)", "Full Backup (JSON)"),
+                        subtitle = tr(
+                            "Simpan seluruh buku kas, kategori, anggaran, & transaksi",
+                            "Save all cash books, categories, budgets, & transactions"
+                        ),
                         accentColor = MaterialTheme.colorScheme.secondary,
                         onClick = {
                             jsonBackupLauncher.launch("kasflo_backup_${DateUtils.timestampFileSuffix()}.json")
@@ -599,8 +743,14 @@ fun SettingsDataScreen(
                     )
                     ActionTileButton(
                         icon = Icons.Rounded.TableChart,
-                        title = "Restore / Impor dari Excel (.xlsx / .csv)",
-                        subtitle = "Baca file Excel atau CSV buatan Anda & tempatkan otomatis ke buku kas",
+                        title = tr(
+                            "Restore / Impor dari Excel (.xlsx / .csv)",
+                            "Restore / Import from Excel (.xlsx / .csv)"
+                        ),
+                        subtitle = tr(
+                            "Baca file Excel atau CSV buatan Anda & tempatkan otomatis ke buku kas",
+                            "Read your Excel or CSV file & map automatically to cash books"
+                        ),
                         accentColor = flowColors.inflow,
                         onClick = {
                             excelImportLauncher.launch(
@@ -618,8 +768,11 @@ fun SettingsDataScreen(
                     )
                     ActionTileButton(
                         icon = Icons.Rounded.Restore,
-                        title = "Restore Data dari Backup JSON",
-                        subtitle = "Dengan validasi struktur & proteksi anti-rusak otomatis",
+                        title = tr("Restore Data dari Backup JSON", "Restore from JSON Backup"),
+                        subtitle = tr(
+                            "Dengan validasi struktur & proteksi anti-rusak otomatis",
+                            "With schema validation & automatic corruption protection"
+                        ),
                         accentColor = flowColors.warning,
                         onClick = {
                             jsonRestoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -633,8 +786,11 @@ fun SettingsDataScreen(
         // In-App Update Pipeline Card
         item {
             DashboardSectionCard(
-                title = "Pembaruan Aplikasi (In-App)",
-                subtitle = "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif"
+                title = tr("Pembaruan Aplikasi (In-App)", "App Updates (In-App)"),
+                subtitle = tr(
+                    "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif",
+                    "Installed version: v${BuildConfig.VERSION_NAME} • Auto-check enabled"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (availableRelease != null) {
@@ -658,13 +814,19 @@ fun SettingsDataScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Pembaruan v${availableRelease.versionName} Tersedia!",
+                                        text = tr(
+                                            "Pembaruan v${availableRelease.versionName} Tersedia!",
+                                            "Update v${availableRelease.versionName} Available!"
+                                        ),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = flowColors.inflow
                                     )
                                     Text(
-                                        text = "Ketuk untuk melihat Apa yang Baru & pasang langsung",
+                                        text = tr(
+                                            "Ketuk untuk melihat Apa yang Baru & pasang langsung",
+                                            "Tap to see What's New & install directly"
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = flowColors.subtleText
                                     )
@@ -674,7 +836,10 @@ fun SettingsDataScreen(
                     }
 
                     Text(
-                        text = "Pembaruan dicek otomatis dari GitHub Releases (pradiptasatwika/Kas). File installer APK akan dihapus otomatis setelah pemasangan selesai.",
+                        text = tr(
+                            "Pembaruan dicek otomatis dari GitHub Releases (pradiptasatwika/Kas). File installer APK akan dihapus otomatis setelah pemasangan selesai.",
+                            "Updates are checked automatically from GitHub Releases (pradiptasatwika/Kas). The APK installer is automatically deleted after installation."
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = flowColors.subtleText
                     )
@@ -689,7 +854,7 @@ fun SettingsDataScreen(
                     ) {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Cek Pembaruan Sekarang")
+                        Text(tr("Cek Pembaruan Sekarang", "Check for Updates Now"))
                     }
                 }
             }
@@ -698,8 +863,11 @@ fun SettingsDataScreen(
         // User Feedback & Bug Report Card (100% Free, No Google Sign-In Required)
         item {
             DashboardSectionCard(
-                title = "Saran & Lapor Bug",
-                subtitle = "Bantu tingkatkan KasFlo • Gratis & tanpa login Google"
+                title = tr("Saran & Lapor Bug", "Feedback & Bug Report"),
+                subtitle = tr(
+                    "Bantu tingkatkan KasFlo • Gratis & tanpa login Google",
+                    "Help improve KasFlo • Free & no Google Sign-In required"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -710,6 +878,11 @@ fun SettingsDataScreen(
                             val selected = feedbackCategory == cat
                             val catAccent = if (cat == FeedbackCategory.BUG) flowColors.outflow else MaterialTheme.colorScheme.primary
                             val catIcon = if (cat == FeedbackCategory.BUG) Icons.Rounded.BugReport else Icons.Rounded.Lightbulb
+                            val catLabel = if (cat == FeedbackCategory.BUG) {
+                                tr("Lapor Bug", "Report Bug")
+                            } else {
+                                tr("Saran Fitur", "Feature Idea")
+                            }
                             Surface(
                                 onClick = { feedbackCategory = cat },
                                 shape = RoundedCornerShape(14.dp),
@@ -735,7 +908,7 @@ fun SettingsDataScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = cat.label,
+                                        text = catLabel,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -749,13 +922,13 @@ fun SettingsDataScreen(
                     OutlinedTextField(
                         value = feedbackTitle,
                         onValueChange = { feedbackTitle = it.take(80) },
-                        label = { Text("Topik / Judul singkat (opsional)") },
+                        label = { Text(tr("Topik / Judul singkat (opsional)", "Short title / topic (optional)")) },
                         placeholder = {
                             Text(
                                 if (feedbackCategory == FeedbackCategory.BUG) {
-                                    "Misal: Angka di widget belum berubah"
+                                    tr("Misal: Angka di widget belum berubah", "e.g., Widget balance didn't refresh")
                                 } else {
-                                    "Misal: Tambah fitur target tabungan"
+                                    tr("Misal: Tambah fitur target tabungan", "e.g., Add savings goal tracker")
                                 }
                             )
                         },
@@ -772,13 +945,13 @@ fun SettingsDataScreen(
                         label = {
                             Text(
                                 if (feedbackCategory == FeedbackCategory.BUG) {
-                                    "Jelaskan kendala atau langkah kejadiannya"
+                                    tr("Jelaskan kendala atau langkah kejadiannya", "Describe the issue or steps to reproduce")
                                 } else {
-                                    "Tulis saran perbaikan atau ide fitur Anda"
+                                    tr("Tulis saran perbaikan atau ide fitur Anda", "Write your suggestion or feature idea")
                                 }
                             )
                         },
-                        placeholder = { Text("Tulis detail masukan Anda di sini...") },
+                        placeholder = { Text(tr("Tulis detail masukan Anda di sini...", "Write your feedback details here...")) },
                         minLines = 3,
                         maxLines = 5,
                         shape = RoundedCornerShape(14.dp),
@@ -802,7 +975,10 @@ fun SettingsDataScreen(
                                 onCheckedChange = { includeDeviceInfo = it }
                             )
                             Text(
-                                text = "Sertakan versi KasFlo (v${BuildConfig.VERSION_NAME}) & model HP",
+                                text = tr(
+                                    "Sertakan versi KasFlo (v${BuildConfig.VERSION_NAME}) & model HP",
+                                    "Include KasFlo version (v${BuildConfig.VERSION_NAME}) & device model"
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = flowColors.subtleText
                             )
@@ -836,7 +1012,7 @@ fun SettingsDataScreen(
                     ) {
                         Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Kirim via WhatsApp", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(tr("Kirim via WhatsApp", "Send via WhatsApp"), fontWeight = FontWeight.Bold, maxLines = 1)
                     }
 
                     Row(
@@ -865,7 +1041,7 @@ fun SettingsDataScreen(
                         ) {
                             Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Kirim Email", maxLines = 1)
+                            Text(tr("Kirim Email", "Send Email"), maxLines = 1)
                         }
 
                         OutlinedButton(
@@ -900,8 +1076,11 @@ fun SettingsDataScreen(
         // Sample Data & Reset Card
         item {
             DashboardSectionCard(
-                title = "Data Contoh & Reset",
-                subtitle = "Coba tampilan dashboard atau mulai dari buku kosong"
+                title = tr("Data Contoh & Reset", "Sample Data & Reset"),
+                subtitle = tr(
+                    "Coba tampilan dashboard atau mulai dari buku kosong",
+                    "Explore dashboard with sample data or start with an empty book"
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
@@ -914,7 +1093,7 @@ fun SettingsDataScreen(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Muat Ulang Data Contoh")
+                        Text(tr("Muat Ulang Data Contoh", "Reload Sample Data"))
                     }
                     OutlinedButton(
                         onClick = { showClearConfirm = true },
@@ -928,7 +1107,7 @@ fun SettingsDataScreen(
                     ) {
                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Hapus Semua Transaksi (Mulai Kosong)")
+                        Text(tr("Hapus Semua Transaksi (Mulai Kosong)", "Clear All Transactions (Start Fresh)"))
                     }
                 }
             }
@@ -955,13 +1134,16 @@ fun SettingsDataScreen(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Privasi & Penyimpanan Lokal",
+                            text = tr("Privasi & Penyimpanan Lokal", "Privacy & Local Storage"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Semua catatan transaksi dan lampiran struk disimpan aman di database SQLite serta penyimpanan internal HP Anda. Aplikasi tetap berjalan lancar tanpa internet.",
+                            text = tr(
+                                "Semua catatan transaksi dan lampiran struk disimpan aman di database SQLite serta penyimpanan internal HP Anda. Aplikasi tetap berjalan lancar tanpa internet.",
+                                "All transaction records and receipt attachments are stored safely in SQLite and your phone's internal storage. The app works smoothly 100% offline."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = flowColors.subtleText
                         )
@@ -975,24 +1157,31 @@ fun SettingsDataScreen(
     if (pendingRestore != null) {
         AlertDialog(
             onDismissRequest = onDismissRestoreDialog,
-            title = { Text("Konfirmasi Restore Backup") },
+            title = { Text(tr("Konfirmasi Restore Backup", "Confirm Backup Restore")) },
             text = {
                 Text(
-                    "File backup valid (v${pendingRestore.schemaVersion}) ditemukan:\n" +
-                        "• ${pendingRestore.books.size} Buku Kas\n" +
-                        "• ${pendingRestore.categories.size} Kategori\n" +
-                        "• ${pendingRestore.transactions.size} Transaksi\n\n" +
-                        "Data saat ini akan digantikan secara atomik dengan isi backup ini. Lanjutkan?"
+                    tr(
+                        "File backup valid (v${pendingRestore.schemaVersion}) ditemukan:\n" +
+                            "• ${pendingRestore.books.size} Buku Kas\n" +
+                            "• ${pendingRestore.categories.size} Kategori\n" +
+                            "• ${pendingRestore.transactions.size} Transaksi\n\n" +
+                            "Data saat ini akan digantikan secara atomik dengan isi backup ini. Lanjutkan?",
+                        "Valid backup file (v${pendingRestore.schemaVersion}) found:\n" +
+                            "• ${pendingRestore.books.size} Cash Books\n" +
+                            "• ${pendingRestore.categories.size} Categories\n" +
+                            "• ${pendingRestore.transactions.size} Transactions\n\n" +
+                            "Current data will be atomically replaced by this backup. Continue?"
+                    )
                 )
             },
             confirmButton = {
                 Button(onClick = onConfirmRestore) {
-                    Text("Ya, Restore Sekarang")
+                    Text(tr("Ya, Restore Sekarang", "Yes, Restore Now"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissRestoreDialog) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -1001,16 +1190,20 @@ fun SettingsDataScreen(
     // Validated Excel / CSV Restore Confirmation & Mode Dialog
     if (pendingExcelImport != null) {
         var replaceAllData by remember(pendingExcelImport) { mutableStateOf(false) }
+        val moreLabel = tr("lainnya", "more")
         val booksPreview = pendingExcelImport.detectedBooks.take(4).joinToString(", ") +
-            if (pendingExcelImport.detectedBooks.size > 4) " (+${pendingExcelImport.detectedBooks.size - 4} lainnya)" else ""
+            if (pendingExcelImport.detectedBooks.size > 4) " (+${pendingExcelImport.detectedBooks.size - 4} $moreLabel)" else ""
 
         AlertDialog(
             onDismissRequest = onDismissRestoreDialog,
-            title = { Text("Restore dari ${pendingExcelImport.sourceFormat}") },
+            title = { Text(tr("Restore dari ${pendingExcelImport.sourceFormat}", "Import from ${pendingExcelImport.sourceFormat}")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "File '${pendingExcelImport.fileName}' terbaca dengan baik:",
+                        text = tr(
+                            "File '${pendingExcelImport.fileName}' terbaca dengan baik:",
+                            "File '${pendingExcelImport.fileName}' parsed successfully:"
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1025,25 +1218,37 @@ fun SettingsDataScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "• ${pendingExcelImport.transactions.size} Transaksi • ${pendingExcelImport.detectedCategories.size} Kategori",
+                                text = tr(
+                                    "• ${pendingExcelImport.transactions.size} Transaksi • ${pendingExcelImport.detectedCategories.size} Kategori",
+                                    "• ${pendingExcelImport.transactions.size} Transactions • ${pendingExcelImport.detectedCategories.size} Categories"
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "• Buku Kas (${pendingExcelImport.detectedBooks.size}): $booksPreview",
+                                text = tr(
+                                    "• Buku Kas (${pendingExcelImport.detectedBooks.size}): $booksPreview",
+                                    "• Cash Books (${pendingExcelImport.detectedBooks.size}): $booksPreview"
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = flowColors.subtleText
                             )
                             Text(
-                                text = "• Masuk: ${FormatUtils.formatRupiah(pendingExcelImport.totalInflow)} | Keluar: ${FormatUtils.formatRupiah(pendingExcelImport.totalOutflow)}",
+                                text = tr(
+                                    "• Masuk: ${FormatUtils.formatRupiah(pendingExcelImport.totalInflow)} | Keluar: ${FormatUtils.formatRupiah(pendingExcelImport.totalOutflow)}",
+                                    "• Income: ${FormatUtils.formatRupiah(pendingExcelImport.totalInflow)} | Expense: ${FormatUtils.formatRupiah(pendingExcelImport.totalOutflow)}"
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             if (pendingExcelImport.skippedRows > 0) {
                                 Text(
-                                    text = "• ${pendingExcelImport.skippedRows} baris non-transaksi/kosong dilewati otomatis",
+                                    text = tr(
+                                        "• ${pendingExcelImport.skippedRows} baris non-transaksi/kosong dilewati otomatis",
+                                        "• ${pendingExcelImport.skippedRows} empty/non-transaction rows skipped"
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = flowColors.subtleText
                                 )
@@ -1052,7 +1257,7 @@ fun SettingsDataScreen(
                     }
 
                     Text(
-                        text = "Pilih cara penempatan data:",
+                        text = tr("Pilih cara penempatan data:", "Choose import mode:"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1079,13 +1284,16 @@ fun SettingsDataScreen(
                             )
                             Column {
                                 Text(
-                                    text = "Gabungkan dengan Data Ada",
+                                    text = tr("Gabungkan dengan Data Ada", "Merge with Existing Data"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Tambahkan ke buku & kategori yang cocok tanpa menghapus data lama",
+                                    text = tr(
+                                        "Tambahkan ke buku & kategori yang cocok tanpa menghapus data lama",
+                                        "Add into matching books & categories without deleting old data"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText
                                 )
@@ -1115,13 +1323,16 @@ fun SettingsDataScreen(
                             )
                             Column {
                                 Text(
-                                    text = "Ganti Semua Data (Restore Penuh)",
+                                    text = tr("Ganti Semua Data (Restore Penuh)", "Replace All Data (Full Restore)"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Hapus data saat ini dan isi ulang hanya dari file Excel ini",
+                                    text = tr(
+                                        "Hapus data saat ini dan isi ulang hanya dari file Excel ini",
+                                        "Clear current data and populate only from this file"
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText
                                 )
@@ -1138,12 +1349,14 @@ fun SettingsDataScreen(
                     ),
                     modifier = Modifier.testTag("confirm_excel_import_button")
                 ) {
-                    Text(if (replaceAllData) "Ganti & Restore" else "Impor Sekarang")
+                    Text(
+                        if (replaceAllData) tr("Ganti & Restore", "Replace & Restore") else tr("Impor Sekarang", "Import Now")
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = onDismissRestoreDialog) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -1153,13 +1366,18 @@ fun SettingsDataScreen(
     if (restoreError != null) {
         AlertDialog(
             onDismissRequest = onDismissRestoreDialog,
-            title = { Text("File Restore Tidak Valid") },
+            title = { Text(tr("File Restore Tidak Valid", "Invalid Restore File")) },
             text = {
-                Text("$restoreError\n\nData Anda saat ini tidak diubah dan tetap aman.")
+                Text(
+                    tr(
+                        "$restoreError\n\nData Anda saat ini tidak diubah dan tetap aman.",
+                        "$restoreError\n\nYour current data was not modified and remains safe."
+                    )
+                )
             },
             confirmButton = {
                 Button(onClick = onDismissRestoreDialog) {
-                    Text("Mengerti")
+                    Text(tr("Mengerti", "Got it"))
                 }
             }
         )
@@ -1168,9 +1386,14 @@ fun SettingsDataScreen(
     if (showSampleConfirm) {
         AlertDialog(
             onDismissRequest = { showSampleConfirm = false },
-            title = { Text("Muat Ulang Data Contoh?") },
+            title = { Text(tr("Muat Ulang Data Contoh?", "Reload Sample Data?")) },
             text = {
-                Text("Data saat ini akan diganti dengan contoh 3 buku kas (Kas Harian, Tabungan, Project) beserta kategori dan transaksi contoh.")
+                Text(
+                    tr(
+                        "Data saat ini akan diganti dengan contoh 3 buku kas (Kas Harian, Tabungan, Project) beserta kategori dan transaksi contoh.",
+                        "Current data will be replaced with 3 sample cash books (Kas Harian, Tabungan, Project) along with sample categories and transactions."
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -1179,12 +1402,12 @@ fun SettingsDataScreen(
                         onReloadSampleData()
                     }
                 ) {
-                    Text("Muat Data Contoh")
+                    Text(tr("Muat Data Contoh", "Load Sample Data"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSampleConfirm = false }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )
@@ -1193,9 +1416,14 @@ fun SettingsDataScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Hapus Semua Transaksi?") },
+            title = { Text(tr("Hapus Semua Transaksi?", "Clear All Transactions?")) },
             text = {
-                Text("Seluruh transaksi akan dihapus dan aplikasi direset ke 1 buku 'Kas Harian' (saldo Rp 0) dengan kategori bawaan. Disarankan Backup JSON terlebih dahulu.")
+                Text(
+                    tr(
+                        "Seluruh transaksi akan dihapus dan aplikasi direset ke 1 buku 'Kas Harian' (saldo Rp 0) dengan kategori bawaan. Disarankan Backup JSON terlebih dahulu.",
+                        "All transactions will be deleted and the app will reset to 1 cash book 'Kas Harian' (balance Rp 0) with default categories. We recommend creating a JSON Backup first."
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -1205,12 +1433,12 @@ fun SettingsDataScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = flowColors.outflow)
                 ) {
-                    Text("Ya, Mulai Kosong")
+                    Text(tr("Ya, Mulai Kosong", "Yes, Start Fresh"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Batal")
+                    Text(tr("Batal", "Cancel"))
                 }
             }
         )

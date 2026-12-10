@@ -11,9 +11,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppFontOption
+import com.example.data.local.AppLanguage
 import com.example.data.local.FontSizeOption
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePreset
+import com.example.util.DateUtils
 
 private val AppShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -28,8 +30,10 @@ fun InOutFlowTheme(
     themePreset: ThemePreset = ThemePreset.OCEAN_TEAL,
     fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     fontSize: FontSizeOption = FontSizeOption.NORMAL,
+    language: AppLanguage = AppLanguage.INDONESIAN,
     content: @Composable () -> Unit
 ) {
+    DateUtils.currentLanguage = language
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -51,7 +55,8 @@ fun InOutFlowTheme(
 
     CompositionLocalProvider(
         LocalFlowColors provides flowColors,
-        LocalDensity provides scaledDensity
+        LocalDensity provides scaledDensity,
+        LocalAppLanguage provides language
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
