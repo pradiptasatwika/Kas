@@ -3,12 +3,16 @@ package com.example.ui
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.backup.BackupParseResult
 import com.example.data.backup.BackupPayload
+import com.example.data.backup.ExcelImportManager
+import com.example.data.backup.SpreadsheetImportPreview
+import com.example.data.backup.SpreadsheetParseResult
 import com.example.data.local.AppFontOption
 import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
@@ -117,6 +121,9 @@ class KasFloViewModel(
 
     private val _pendingRestore = MutableStateFlow<BackupPayload?>(null)
     val pendingRestore: StateFlow<BackupPayload?> = _pendingRestore.asStateFlow()
+
+    private val _pendingExcelImport = MutableStateFlow<SpreadsheetImportPreview?>(null)
+    val pendingExcelImport: StateFlow<SpreadsheetImportPreview?> = _pendingExcelImport.asStateFlow()
 
     private val _restoreError = MutableStateFlow<String?>(null)
     val restoreError: StateFlow<String?> = _restoreError.asStateFlow()
@@ -650,24 +657,101 @@ class KasFloViewModel(
     fun inspectBackupFromUri(contentResolver: ContentResolver, uri: Uri) {
         viewModelScope.launch {
             try {
-                val rawJson = withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                val (bytes, displayName) = withContext(Dispatchers.IO) {
+                    val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Tidak dapat membaca file yang dipilih.")
+                    data to resolveDisplayName(contentResolver, uri)
                 }
-                when (val result = repository.validateBackupJson(rawJson)) {
+
+                // Auto-route Excel (.xlsx) or CSV files even if selected via the JSON Restore button
+                val lowerName = displayName.lowercase()
+                val looksLikeSpreadsheet = ExcelImportManager.isXlsxBytes(bytes) ||
+                    lowerName.endsWith(".xlsx") ||
+                    lowerName.endsWith(".csv") ||
+                    lowerName.endsWith(".xls")
+
+                if (looksLikeSpreadsheet) {
+                    handleSpreadsheetBytes(bytes, displayName)
+                    return@launch
+                }
+
+                val rawText = bytes.toString(Charsets.UTF_8)
+                val trimmed = rawText.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+                if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+                    // Fallback: treat non-JSON delimited text as CSV spreadsheet
+                    handleSpreadsheetBytes(bytes, displayName)
+                    return@launch
+                }
+
+                when (val result = repository.validateBackupJson(rawText)) {
                     is BackupParseResult.Valid -> {
                         _restoreError.value = null
+                        _pendingExcelImport.value = null
                         _pendingRestore.value = result.payload
                     }
                     is BackupParseResult.Invalid -> {
                         _pendingRestore.value = null
+                        _pendingExcelImport.value = null
                         _restoreError.value = result.errorMessage
                     }
                 }
             } catch (e: Exception) {
                 _pendingRestore.value = null
+                _pendingExcelImport.value = null
                 _restoreError.value = "Gagal membaca file backup: ${e.localizedMessage ?: "format tidak dikenali"}"
             }
+        }
+    }
+
+    fun inspectSpreadsheetFromUri(contentResolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val (bytes, displayName) = withContext(Dispatchers.IO) {
+                    val data = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Tidak dapat membaca file Excel/CSV yang dipilih.")
+                    data to resolveDisplayName(contentResolver, uri)
+                }
+                handleSpreadsheetBytes(bytes, displayName)
+            } catch (e: Exception) {
+                _pendingExcelImport.value = null
+                _restoreError.value = "Gagal membaca file Excel/CSV: ${e.localizedMessage ?: "format tidak dikenali"}"
+            }
+        }
+    }
+
+    private suspend fun handleSpreadsheetBytes(bytes: ByteArray, displayName: String) {
+        val defaultBookName = uiState.value.activeBook?.name?.ifBlank { "Kas Harian" } ?: "Kas Harian"
+        val result = withContext(Dispatchers.Default) {
+            ExcelImportManager.parseSpreadsheetBytes(
+                bytes = bytes,
+                fileName = displayName,
+                defaultBookName = defaultBookName
+            )
+        }
+        when (result) {
+            is SpreadsheetParseResult.Valid -> {
+                _restoreError.value = null
+                _pendingRestore.value = null
+                _pendingExcelImport.value = result.preview
+            }
+            is SpreadsheetParseResult.Invalid -> {
+                _pendingExcelImport.value = null
+                _pendingRestore.value = null
+                _restoreError.value = result.errorMessage
+            }
+        }
+    }
+
+    private fun resolveDisplayName(contentResolver: ContentResolver, uri: Uri): String {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            } ?: uri.lastPathSegment ?: "file_excel"
+        } catch (_: Exception) {
+            uri.lastPathSegment ?: "file_excel"
         }
     }
 
@@ -686,8 +770,44 @@ class KasFloViewModel(
         }
     }
 
+    fun confirmSpreadsheetImport(replaceExisting: Boolean) {
+        val preview = _pendingExcelImport.value ?: return
+        viewModelScope.launch {
+            try {
+                val summary = repository.applySpreadsheetImport(
+                    preview = preview,
+                    replaceExisting = replaceExisting
+                )
+                _pendingExcelImport.value = null
+
+                // If imported transactions span outside the current month, focus filter on the imported date range
+                val (thisStart, thisEnd) = PeriodFilter.ThisMonth.dateRange()
+                val hasOutsideCurrentMonth = preview.transactions.any { it.txDate !in thisStart..thisEnd }
+                if (hasOutsideCurrentMonth) {
+                    val minDate = preview.transactions.minOf { it.txDate }
+                    val maxDate = preview.transactions.maxOf { it.txDate }
+                    val (minY, minM) = DateUtils.yearMonthFromIso(minDate)
+                    val (maxY, maxM) = DateUtils.yearMonthFromIso(maxDate)
+                    _periodFilter.value = if (minY == maxY && minM == maxM) {
+                        PeriodFilter.SpecificMonth(minY, minM)
+                    } else {
+                        PeriodFilter.CustomRange(minDate, maxDate)
+                    }
+                }
+
+                onWidgetDataChanged()
+                val modeLabel = if (replaceExisting) "Restore Excel selesai" else "Impor Excel selesai"
+                showMessage("$modeLabel: ${summary.transactionsInserted} transaksi di ${summary.booksTotal} buku kas")
+            } catch (e: Exception) {
+                _pendingExcelImport.value = null
+                _restoreError.value = "Impor Excel dibatalkan untuk menjaga data tetap aman: ${e.localizedMessage}"
+            }
+        }
+    }
+
     fun dismissRestoreDialog() {
         _pendingRestore.value = null
+        _pendingExcelImport.value = null
         _restoreError.value = null
     }
 

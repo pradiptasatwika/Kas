@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -47,6 +50,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +77,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -84,6 +89,8 @@ import com.example.data.local.TransactionEntity
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
+import com.example.util.AmountExpressionEvaluator
+import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 import kotlinx.coroutines.launch
@@ -122,9 +129,16 @@ fun QuickAddTransactionSheet(
     var flowType by remember(editingTransaction, initialFlowType) {
         mutableStateOf(editingTransaction?.flowType ?: initialFlowType)
     }
-    var amount by remember(editingTransaction) {
-        mutableLongStateOf(editingTransaction?.amount ?: 0L)
+    var amountInput by remember(editingTransaction) {
+        mutableStateOf(
+            editingTransaction?.amount?.takeIf { it > 0L }?.toString() ?: ""
+        )
     }
+    val evaluatedAmount = remember(amountInput) {
+        AmountExpressionEvaluator.evaluate(amountInput)
+    }
+    val resolvedAmount = evaluatedAmount.value
+    val amountVisualTransformation = remember { AmountExpressionVisualTransformation() }
     var selectedBookId by remember(editingTransaction, initialBookId) {
         mutableLongStateOf(editingTransaction?.bookId ?: initialBookId)
     }
@@ -190,19 +204,20 @@ fun QuickAddTransactionSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
         ) {
+            // Fixed Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -219,8 +234,15 @@ fun QuickAddTransactionSheet(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
+            // Scrollable Form Body (shrinks gracefully when soft keyboard opens while keeping Save button visible)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 6.dp, bottom = 14.dp)
+            ) {
             // Step 1: IN / OUT toggle
             Row(
                 modifier = Modifier
@@ -252,9 +274,9 @@ fun QuickAddTransactionSheet(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Step 2: Integer Amount Input + Quick Shortcuts
+            // Step 2: Calculator-Enabled Amount Input + Operator Bar + Quick Shortcuts
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -262,21 +284,59 @@ fun QuickAddTransactionSheet(
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Nominal (${FormatUtils.currencySymbol(currency)} bilangan bulat)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = flowColors.subtleText
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Calculate,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "Nominal • bisa hitung (+ − × ÷)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = flowColors.subtleText
+                            )
+                        }
+                        if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                            Surface(
+                                onClick = { amountInput = resolvedAmount.toString() },
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.16f),
+                                modifier = Modifier.testTag("quick_add_apply_calc_result")
+                            ) {
+                                Text(
+                                    text = "= ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        } else if (!evaluatedAmount.errorMessage.isNullOrBlank()) {
+                            Text(
+                                text = evaluatedAmount.errorMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = flowColors.outflow
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
-                        value = if (amount == 0L) "" else FormatUtils.formatPlainInteger(amount),
-                        onValueChange = { input ->
-                            amount = FormatUtils.parseIntegerDigits(input)
+                        value = amountInput,
+                        onValueChange = { raw ->
+                            amountInput = AmountExpressionEvaluator.sanitizeInput(raw)
                         },
                         placeholder = {
                             Text(
-                                text = "0",
-                                style = MoneyDisplayStyle,
+                                text = "0 atau 25000+20000",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = flowColors.subtleText.copy(alpha = 0.5f)
                             )
                         },
@@ -288,14 +348,121 @@ fun QuickAddTransactionSheet(
                             )
                         },
                         textStyle = MoneyDisplayStyle.copy(color = accentColor),
+                        visualTransformation = amountVisualTransformation,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                    amountInput = resolvedAmount.toString()
+                                }
+                            }
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("quick_add_amount_input")
                     )
-                    Spacer(Modifier.height(10.dp))
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Inline 1-tap Calculator Operator Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val operators = listOf(
+                            '+' to "+",
+                            '-' to "−",
+                            '×' to "×",
+                            '÷' to "÷"
+                        )
+                        operators.forEach { (opChar, opLabel) ->
+                            Surface(
+                                onClick = {
+                                    amountInput = AmountExpressionEvaluator.appendOperatorToken(amountInput, opChar)
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("calc_op_$opChar")
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = opLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                if (evaluatedAmount.isValid && resolvedAmount > 0L) {
+                                    amountInput = resolvedAmount.toString()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                accentColor
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            },
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("calc_op_equals")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "=",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                        Color.White
+                                    } else {
+                                        flowColors.subtleText
+                                    }
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { amountInput = "" },
+                            shape = RoundedCornerShape(10.dp),
+                            color = flowColors.outflowContainer.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("calc_op_clear")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "C",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = flowColors.outflow
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -304,7 +471,9 @@ fun QuickAddTransactionSheet(
                     ) {
                         quickAmounts.forEach { (delta, label) ->
                             Surface(
-                                onClick = { amount = (amount + delta).coerceAtMost(999_999_999_999L) },
+                                onClick = {
+                                    amountInput = AmountExpressionEvaluator.appendQuickDelta(amountInput, delta)
+                                },
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, flowColors.cardBorder),
@@ -315,22 +484,7 @@ fun QuickAddTransactionSheet(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                        if (amount > 0L) {
-                            Surface(
-                                onClick = { amount = 0L },
-                                shape = RoundedCornerShape(10.dp),
-                                color = flowColors.outflowContainer.copy(alpha = 0.6f)
-                            ) {
-                                Text(
-                                    text = "Reset",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = flowColors.outflow,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                         }
@@ -681,45 +835,65 @@ fun QuickAddTransactionSheet(
                     .fillMaxWidth()
                     .testTag("quick_add_note_input")
             )
+            }
 
-            Spacer(Modifier.height(18.dp))
-
-            // Step 4: Save Button
-            Button(
-                onClick = {
-                    val catId = if (selectedCategoryId > 0L) selectedCategoryId
-                    else visibleCategories.firstOrNull()?.id ?: 0L
-                    if (amount > 0L && catId > 0L && selectedBookId > 0L) {
-                        onSave(
-                            editingTransaction?.id,
-                            selectedBookId,
-                            catId,
-                            flowType,
-                            amount,
-                            txDate,
-                            note,
-                            attachmentPath,
-                            editingTransaction?.attachmentPath
-                        )
-                        onDismiss()
-                    }
-                },
-                enabled = amount > 0L && selectedCategoryId > 0L && !isImportingReceipt,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accentColor,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(16.dp),
-                contentPadding = PaddingValues(vertical = 15.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("save_transaction_button")
+            // Step 4: Sticky Save Footer (always stays visible right above soft keyboard!)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (editingTransaction != null) "Simpan Perubahan" else "Simpan Transaksi",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.8f))
+                    val canSave = evaluatedAmount.isValid && resolvedAmount > 0L && selectedCategoryId > 0L && !isImportingReceipt
+                    val saveLabel = when {
+                        editingTransaction != null && canSave ->
+                            "Simpan Perubahan • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
+                        editingTransaction != null -> "Simpan Perubahan"
+                        canSave ->
+                            "Simpan Transaksi • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
+                        else -> "Simpan Transaksi"
+                    }
+                    Button(
+                        onClick = {
+                            val catId = if (selectedCategoryId > 0L) selectedCategoryId
+                            else visibleCategories.firstOrNull()?.id ?: 0L
+                            if (evaluatedAmount.isValid && resolvedAmount > 0L && catId > 0L && selectedBookId > 0L) {
+                                onSave(
+                                    editingTransaction?.id,
+                                    selectedBookId,
+                                    catId,
+                                    flowType,
+                                    resolvedAmount,
+                                    txDate,
+                                    note,
+                                    attachmentPath,
+                                    editingTransaction?.attachmentPath
+                                )
+                                onDismiss()
+                            }
+                        },
+                        enabled = canSave,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accentColor,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .testTag("save_transaction_button")
+                    ) {
+                        Text(
+                            text = saveLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

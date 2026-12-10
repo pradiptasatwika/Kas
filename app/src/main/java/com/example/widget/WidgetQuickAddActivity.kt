@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -68,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +87,8 @@ import com.example.domain.CashflowCalculator
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.InOutFlowTheme
 import com.example.ui.theme.LocalFlowColors
+import com.example.util.AmountExpressionEvaluator
+import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 import kotlinx.coroutines.Dispatchers
@@ -298,7 +302,10 @@ private fun FloatingQuickAddCard(
 
     var flowType by remember(initialFlow) { mutableStateOf(initialFlow) }
     var selectedBookId by remember(defaultBookId) { mutableLongStateOf(defaultBookId) }
-    var amount by remember { mutableLongStateOf(0L) }
+    var amountInput by remember { mutableStateOf("") }
+    val evaluatedAmount = remember(amountInput) { AmountExpressionEvaluator.evaluate(amountInput) }
+    val resolvedAmount = evaluatedAmount.value
+    val amountVisualTransformation = remember { AmountExpressionVisualTransformation() }
     var note by remember { mutableStateOf("") }
     var isSaving by remember { mutableStateOf(false) }
     var showBookMenu by remember { mutableStateOf(false) }
@@ -324,13 +331,15 @@ private fun FloatingQuickAddCard(
             .fillMaxWidth()
             .testTag("floating_widget_quick_add_card")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Header: Title + Book Selector Pill + Close
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -477,25 +486,141 @@ private fun FloatingQuickAddCard(
                 }
             }
 
-            // Nominal Input + Quick Shortcut Chips
-            OutlinedTextField(
-                value = if (amount > 0L) FormatUtils.formatPlainInteger(amount) else "",
-                onValueChange = { raw -> amount = FormatUtils.parseIntegerDigits(raw) },
-                label = { Text("Nominal (${FormatUtils.currencySymbol(currency)})") },
-                prefix = {
-                    Text(
-                        text = "${FormatUtils.currencySymbol(currency)} ",
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("floating_amount_input")
-            )
+            // Calculator-Enabled Nominal Input + Operator Bar + Quick Shortcut Chips
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = { raw -> amountInput = AmountExpressionEvaluator.sanitizeInput(raw) },
+                    label = { Text("Nominal (${FormatUtils.currencySymbol(currency)} • bisa + − × ÷)") },
+                    prefix = {
+                        Text(
+                            text = "${FormatUtils.currencySymbol(currency)} ",
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                    },
+                    trailingIcon = if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                        {
+                            Surface(
+                                onClick = { amountInput = resolvedAmount.toString() },
+                                shape = RoundedCornerShape(8.dp),
+                                color = accentColor.copy(alpha = 0.16f),
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
+                                Text(
+                                    text = "= ${FormatUtils.formatPlainInteger(resolvedAmount)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    } else null,
+                    supportingText = if (!evaluatedAmount.errorMessage.isNullOrBlank()) {
+                        {
+                            Text(
+                                text = evaluatedAmount.errorMessage,
+                                color = flowColors.outflow
+                            )
+                        }
+                    } else null,
+                    visualTransformation = amountVisualTransformation,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                amountInput = resolvedAmount.toString()
+                            }
+                        }
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("floating_amount_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf('+' to "+", '-' to "−", '×' to "×", '÷' to "÷").forEach { (opChar, label) ->
+                        Surface(
+                            onClick = {
+                                amountInput = AmountExpressionEvaluator.appendOperatorToken(amountInput, opChar)
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            if (evaluatedAmount.isValid && resolvedAmount > 0L) {
+                                amountInput = resolvedAmount.toString()
+                            }
+                        },
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                            accentColor
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "=",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                    Color.White
+                                } else {
+                                    flowColors.subtleText
+                                }
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { amountInput = "" },
+                        shape = RoundedCornerShape(9.dp),
+                        color = flowColors.outflowContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.weight(0.9f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "C",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = flowColors.outflow
+                            )
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -511,7 +636,9 @@ private fun FloatingQuickAddCard(
                     500_000L to "+500rb"
                 ).forEach { (delta, label) ->
                     Surface(
-                        onClick = { amount += delta },
+                        onClick = {
+                            amountInput = AmountExpressionEvaluator.appendQuickDelta(amountInput, delta)
+                        },
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                     ) {
@@ -576,16 +703,25 @@ private fun FloatingQuickAddCard(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+            }
 
-            // Save Button -> Writes to Room + Syncs Widget + Returns immediately to Home Screen
+            // Sticky Save Button pinned above keyboard -> Writes to Room + Syncs Widget + Closes cleanly
+            HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.8f))
+            val canSave = evaluatedAmount.isValid && resolvedAmount > 0L && selectedBookId > 0L && selectedCategoryId > 0L && !isSaving
+            val baseLabel = if (flowType == FlowType.IN) "Simpan Masuk" else "Simpan Keluar"
+            val buttonLabel = if (canSave) {
+                "$baseLabel • ${FormatUtils.formatRupiah(resolvedAmount, currency = currency)}"
+            } else {
+                if (flowType == FlowType.IN) "Simpan Uang Masuk" else "Simpan Uang Keluar"
+            }
             Button(
                 onClick = {
-                    if (amount > 0L && selectedBookId > 0L && selectedCategoryId > 0L && !isSaving) {
+                    if (canSave) {
                         isSaving = true
-                        onSave(selectedBookId, selectedCategoryId, flowType, amount, note)
+                        onSave(selectedBookId, selectedCategoryId, flowType, resolvedAmount, note)
                     }
                 },
-                enabled = amount > 0L && selectedBookId > 0L && selectedCategoryId > 0L && !isSaving,
+                enabled = canSave,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = accentColor,
@@ -593,6 +729,7 @@ private fun FloatingQuickAddCard(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .height(48.dp)
                     .testTag("floating_save_button")
             ) {
@@ -610,9 +747,11 @@ private fun FloatingQuickAddCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (flowType == FlowType.IN) "Simpan Uang Masuk" else "Simpan Uang Keluar",
+                        text = buttonLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

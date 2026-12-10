@@ -211,6 +211,7 @@ private fun KasFloAppRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+    val pendingExcelImport by viewModel.pendingExcelImport.collectAsStateWithLifecycle()
     val restoreError by viewModel.restoreError.collectAsStateWithLifecycle()
     val availableRelease by viewModel.availableRelease.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
@@ -466,6 +467,7 @@ private fun KasFloAppRoot(
                                     widgetBalanceScope = widgetBalanceScope,
                                     availableRelease = availableRelease,
                                     pendingRestore = pendingRestore,
+                                    pendingExcelImport = pendingExcelImport,
                                     restoreError = restoreError,
                                     onSelectThemeMode = { viewModel.setThemeMode(it) },
                                     onSelectThemePreset = { viewModel.setThemePreset(it) },
@@ -488,7 +490,13 @@ private fun KasFloAppRoot(
                                     onInspectBackupFile = { uri ->
                                         viewModel.inspectBackupFromUri(context.contentResolver, uri)
                                     },
+                                    onInspectSpreadsheetFile = { uri ->
+                                        viewModel.inspectSpreadsheetFromUri(context.contentResolver, uri)
+                                    },
                                     onConfirmRestore = { viewModel.confirmRestoreBackup() },
+                                    onConfirmExcelImport = { replaceExisting ->
+                                        viewModel.confirmSpreadsheetImport(replaceExisting)
+                                    },
                                     onDismissRestoreDialog = { viewModel.dismissRestoreDialog() },
                                     onReloadSampleData = { viewModel.reloadSampleData() },
                                     onClearAllData = { viewModel.clearAllData() }

@@ -5,11 +5,14 @@ import androidx.room.withTransaction
 import com.example.data.backup.BackupExportManager
 import com.example.data.backup.BackupParseResult
 import com.example.data.backup.BackupPayload
+import com.example.data.backup.ExcelImportManager
+import com.example.data.backup.SpreadsheetImportPreview
 import com.example.data.local.AppFontOption
 import com.example.data.local.AppPreferences
 import com.example.data.local.AppearanceConfig
 import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
+import com.example.data.local.FlowType
 import com.example.data.local.FontSizeOption
 import com.example.data.local.InOutFlowDatabase
 import com.example.data.local.ReceiptStorage
@@ -17,8 +20,16 @@ import com.example.data.local.SampleDataSeeder
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePreset
 import com.example.data.local.TransactionEntity
+import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+
+data class SpreadsheetImportSummary(
+    val booksTotal: Int,
+    val categoriesTotal: Int,
+    val transactionsInserted: Int,
+    val primaryBookId: Long
+)
 
 class InOutFlowRepository(
     private val database: InOutFlowDatabase,
@@ -288,5 +299,137 @@ class InOutFlowRepository(
         val firstActive = payload.books.firstOrNull { !it.isArchived } ?: payload.books.first()
         preferences.setActiveBookId(firstActive.id)
         preferences.setInitialSeeded(true)
+    }
+
+    suspend fun applySpreadsheetImport(
+        preview: SpreadsheetImportPreview,
+        replaceExisting: Boolean
+    ): SpreadsheetImportSummary {
+        if (replaceExisting) {
+            receiptStorage.clearAllReceipts()
+        }
+        val now = System.currentTimeMillis()
+        var primaryBookId = 0L
+        var distinctBooksTouched = 0
+        var distinctCategoriesTouched = 0
+
+        database.withTransaction {
+            if (replaceExisting) {
+                dao.deleteAllTransactions()
+                dao.deleteAllCategories()
+                dao.deleteAllBooks()
+            }
+
+            val existingBooks = dao.getAllBooksOnce()
+            val bookIdByKey = existingBooks.associate {
+                it.name.trim().lowercase(Locale.US) to it.id
+            }.toMutableMap()
+
+            val existingCategories = dao.getAllCategoriesOnce()
+            val categoryIdByKey = existingCategories.associate {
+                (it.name.trim().lowercase(Locale.US) to it.flowType) to it.id
+            }.toMutableMap()
+            var nextInSortOrder = existingCategories.count { it.flowType == FlowType.IN } + 1
+            var nextOutSortOrder = existingCategories.count { it.flowType == FlowType.OUT } + 1
+
+            val touchedBookIds = linkedSetOf<Long>()
+            val touchedCategoryIds = linkedSetOf<Long>()
+            val entitiesToInsert = mutableListOf<TransactionEntity>()
+
+            for (row in preview.transactions) {
+                val bookKey = row.bookName.trim().lowercase(Locale.US)
+                val bookId = bookIdByKey[bookKey] ?: dao.insertBook(
+                    BookEntity(
+                        name = row.bookName.trim(),
+                        openingBalance = 0L,
+                        currency = row.currency,
+                        createdAt = now,
+                        isArchived = false
+                    )
+                ).also { createdId ->
+                    bookIdByKey[bookKey] = createdId
+                }
+                touchedBookIds.add(bookId)
+                if (primaryBookId == 0L) primaryBookId = bookId
+
+                val catKey = row.categoryName.trim().lowercase(Locale.US) to row.flowType
+                val categoryId = categoryIdByKey[catKey] ?: run {
+                    val (icon, color) = ExcelImportManager.guessCategoryVisuals(row.categoryName, row.flowType)
+                    val sortOrder = if (row.flowType == FlowType.IN) nextInSortOrder++ else nextOutSortOrder++
+                    dao.insertCategory(
+                        CategoryEntity(
+                            name = row.categoryName.trim(),
+                            flowType = row.flowType,
+                            icon = icon,
+                            color = color,
+                            monthlyBudget = null,
+                            sortOrder = sortOrder
+                        )
+                    ).also { createdId ->
+                        categoryIdByKey[catKey] = createdId
+                    }
+                }
+                touchedCategoryIds.add(categoryId)
+
+                entitiesToInsert.add(
+                    TransactionEntity(
+                        bookId = bookId,
+                        categoryId = categoryId,
+                        flowType = row.flowType,
+                        amount = row.amount,
+                        txDate = row.txDate,
+                        occurredAt = row.occurredAt,
+                        note = row.note,
+                        attachmentPath = null,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+
+            // Guarantee at least 1 IN and 1 OUT category always exist when replacing all data
+            if (replaceExisting) {
+                if (categoryIdByKey.keys.none { it.second == FlowType.IN }) {
+                    dao.insertCategory(
+                        CategoryEntity(
+                            name = "Pemasukan Lain",
+                            flowType = FlowType.IN,
+                            icon = "trending_up",
+                            color = "#10B981",
+                            monthlyBudget = null,
+                            sortOrder = nextInSortOrder
+                        )
+                    )
+                }
+                if (categoryIdByKey.keys.none { it.second == FlowType.OUT }) {
+                    dao.insertCategory(
+                        CategoryEntity(
+                            name = "Pengeluaran Lain",
+                            flowType = FlowType.OUT,
+                            icon = "category",
+                            color = "#64748B",
+                            monthlyBudget = null,
+                            sortOrder = nextOutSortOrder
+                        )
+                    )
+                }
+            }
+
+            dao.insertTransactions(entitiesToInsert)
+            distinctBooksTouched = touchedBookIds.size
+            distinctCategoriesTouched = touchedCategoryIds.size
+        }
+
+        if (primaryBookId > 0L) {
+            preferences.setActiveBookId(primaryBookId)
+        }
+        preferences.setInitialSeeded(true)
+
+        return SpreadsheetImportSummary(
+            booksTotal = distinctBooksTouched,
+            categoriesTotal = distinctCategoriesTouched,
+            transactionsInserted = preview.transactions.size,
+            primaryBookId = primaryBookId
+        )
     }
 }

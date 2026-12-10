@@ -6,8 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
@@ -38,8 +41,9 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 val snapshot = loadWidgetSnapshot(appContext)
-                val views = buildRemoteViews(appContext, snapshot)
                 for (widgetId in appWidgetIds) {
+                    val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                    val views = buildAdaptiveRemoteViews(appContext, snapshot, options)
                     appWidgetManager.updateAppWidget(widgetId, views)
                 }
             } finally {
@@ -60,7 +64,8 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 val snapshot = loadWidgetSnapshot(appContext)
-                appWidgetManager.updateAppWidget(appWidgetId, buildRemoteViews(appContext, snapshot))
+                val views = buildAdaptiveRemoteViews(appContext, snapshot, newOptions)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
             } finally {
                 pendingResult.finish()
             }
@@ -103,13 +108,32 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private enum class WidgetSizeTier {
+        MINI,           // ~2x1 (narrow & short)
+        SLIM_WIDE,      // ~4x1 (wide & short)
+        COMPACT_SQUARE, // ~2x2 / 3x2 (narrow & medium/tall)
+        STANDARD,       // ~4x2 (wide & medium)
+        EXPANDED        // ~4x3 / 4x4+ (wide & tall)
+    }
+
+    private data class WidgetRecentItem(
+        val title: String,
+        val amountText: String,
+        val isInflow: Boolean
+    )
+
     private data class WidgetSnapshot(
         val scopePillLabel: String,
         val balanceSubtitle: String,
         val monthLabel: String,
         val balanceFormatted: String,
+        val compactBalanceFormatted: String,
         val monthInFormatted: String,
         val monthOutFormatted: String,
+        val compactFlowLine: String,
+        val netCashflowFormatted: String,
+        val netIsNegative: Boolean,
+        val recentItems: List<WidgetRecentItem>,
         val isBalanceHidden: Boolean = false
     )
 
@@ -125,6 +149,10 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         private const val REQ_QUICK_OUT = 3003
         private const val REQ_PICK_SCOPE = 3005
         private const val REQ_TOGGLE_PRIVACY = 3006
+
+        private const val COLOR_INFLOW_TEXT = 0xFF6EE7B7.toInt()
+        private const val COLOR_OUTFLOW_TEXT = 0xFFFDA4AF.toInt()
+        private const val COLOR_NEUTRAL_NET = 0xFFA7F3D0.toInt()
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -144,8 +172,9 @@ class KasFloWidgetProvider : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(appContext, KasFloWidgetProvider::class.java))
             if (ids.isEmpty()) return@withContext
             val snapshot = loadWidgetSnapshot(appContext)
-            val views = buildRemoteViews(appContext, snapshot)
             for (widgetId in ids) {
+                val options = manager.getAppWidgetOptions(widgetId)
+                val views = buildAdaptiveRemoteViews(appContext, snapshot, options)
                 manager.updateAppWidget(widgetId, views)
             }
         }
@@ -173,7 +202,9 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 val prefs = AppPreferences(context)
 
                 val books = dao.getAllBooksOnce()
+                val categoriesById = dao.getAllCategoriesOnce().associateBy { it.id }
                 val activeBooks = books.filter { !it.isArchived }
+                val activeBookIds = activeBooks.map { it.id }.toSet()
                 val activeBookId = prefs.activeBookId.first()
                 val widgetScopePref = prefs.widgetBalanceScope.first()
                 val hideBalance = prefs.hideBalance.first()
@@ -199,7 +230,22 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                         combinedIn += sum.totalInflow
                         combinedOut += sum.totalOutflow
                     }
+                    val combinedNet = combinedIn - combinedOut
                     val currency = activeBooks.first().currency
+                    val recentPool = allTx.filter { it.bookId in activeBookIds }.take(3)
+                    val recentItems = recentPool.map { tx ->
+                        val catName = categoriesById[tx.categoryId]?.name ?: "Transaksi"
+                        val title = tx.note.ifBlank { catName }
+                        val isIn = tx.flowType == FlowType.IN
+                        val sign = if (isIn) "+" else "-"
+                        val amt = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 4, prefixSign = sign)
+                        } else {
+                            "$sign${FormatUtils.formatCompactRupiah(tx.amount, currency)}"
+                        }
+                        WidgetRecentItem(title = title, amountText = amt, isInflow = isIn)
+                    }
+
                     WidgetSnapshot(
                         scopePillLabel = "Semua Buku ▾",
                         balanceSubtitle = "Total Saldo • ${activeBooks.size} Buku Aktif",
@@ -208,6 +254,11 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             FormatUtils.formatMaskedRupiah(currency = currency, dots = 7)
                         } else {
                             FormatUtils.formatRupiah(combinedBalance, currency = currency)
+                        },
+                        compactBalanceFormatted = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)
+                        } else {
+                            FormatUtils.formatCompactRupiah(combinedBalance, currency)
                         },
                         monthInFormatted = if (hideBalance) {
                             "↓ Masuk ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
@@ -219,6 +270,19 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                         } else {
                             "↑ Keluar ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
                         },
+                        compactFlowLine = if (hideBalance) {
+                            "↓ •••• • ↑ ••••"
+                        } else {
+                            "↓ ${FormatUtils.formatCompactRupiah(combinedIn, currency)} • ↑ ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
+                        },
+                        netCashflowFormatted = if (hideBalance) {
+                            "Bersih ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                        } else {
+                            val sign = if (combinedNet > 0L) "+" else ""
+                            "Bersih $sign${FormatUtils.formatCompactRupiah(combinedNet, currency)}"
+                        },
+                        netIsNegative = combinedNet < 0L,
+                        recentItems = recentItems,
                         isBalanceHidden = hideBalance
                     )
                 } else {
@@ -254,6 +318,19 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                         "Saldo Aktif • Ikuti Aplikasi"
                     }
 
+                    val recentItems = bookTx.take(3).map { tx ->
+                        val catName = categoriesById[tx.categoryId]?.name ?: "Transaksi"
+                        val title = tx.note.ifBlank { catName }
+                        val isIn = tx.flowType == FlowType.IN
+                        val sign = if (isIn) "+" else "-"
+                        val amt = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 4, prefixSign = sign)
+                        } else {
+                            "$sign${FormatUtils.formatCompactRupiah(tx.amount, currency)}"
+                        }
+                        WidgetRecentItem(title = title, amountText = amt, isInflow = isIn)
+                    }
+
                     WidgetSnapshot(
                         scopePillLabel = "$displayName ▾",
                         balanceSubtitle = subtitle,
@@ -262,6 +339,11 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             FormatUtils.formatMaskedRupiah(currency = currency, dots = 7)
                         } else {
                             FormatUtils.formatRupiah(summary.currentBalance, currency = currency)
+                        },
+                        compactBalanceFormatted = if (hideBalance) {
+                            FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)
+                        } else {
+                            FormatUtils.formatCompactRupiah(summary.currentBalance, currency)
                         },
                         monthInFormatted = if (hideBalance) {
                             "↓ Masuk ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
@@ -273,6 +355,19 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                         } else {
                             "↑ Keluar ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
                         },
+                        compactFlowLine = if (hideBalance) {
+                            "↓ •••• • ↑ ••••"
+                        } else {
+                            "↓ ${FormatUtils.formatCompactRupiah(summary.totalInflow, currency)} • ↑ ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
+                        },
+                        netCashflowFormatted = if (hideBalance) {
+                            "Bersih ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                        } else {
+                            val sign = if (summary.netCashflow > 0L) "+" else ""
+                            "Bersih $sign${FormatUtils.formatCompactRupiah(summary.netCashflow, currency)}"
+                        },
+                        netIsNegative = summary.netCashflow < 0L,
+                        recentItems = recentItems,
                         isBalanceHidden = hideBalance
                     )
                 }
@@ -282,29 +377,147 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     balanceSubtitle = "Saldo Aktif",
                     monthLabel = "Bulan Ini",
                     balanceFormatted = "Rp 0",
+                    compactBalanceFormatted = "Rp 0",
                     monthInFormatted = "↓ Masuk Rp 0",
                     monthOutFormatted = "↑ Keluar Rp 0",
+                    compactFlowLine = "↓ Rp 0 • ↑ Rp 0",
+                    netCashflowFormatted = "Bersih Rp 0",
+                    netIsNegative = false,
+                    recentItems = emptyList(),
                     isBalanceHidden = false
                 )
             }
         }
 
-        private fun buildRemoteViews(context: Context, snapshot: WidgetSnapshot): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_kasflo_quick_add)
+        private fun buildAdaptiveRemoteViews(
+            context: Context,
+            snapshot: WidgetSnapshot,
+            options: Bundle?
+        ): RemoteViews {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val sizeMapping = mapOf(
+                    SizeF(110f, 56f) to buildViewsForTier(context, snapshot, WidgetSizeTier.MINI),
+                    SizeF(220f, 56f) to buildViewsForTier(context, snapshot, WidgetSizeTier.SLIM_WIDE),
+                    SizeF(110f, 108f) to buildViewsForTier(context, snapshot, WidgetSizeTier.COMPACT_SQUARE),
+                    SizeF(220f, 118f) to buildViewsForTier(context, snapshot, WidgetSizeTier.STANDARD),
+                    SizeF(220f, 210f) to buildViewsForTier(context, snapshot, WidgetSizeTier.EXPANDED)
+                )
+                return RemoteViews(sizeMapping)
+            }
+
+            val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
+            val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 132) ?: 132
+            val tier = resolveSizeTier(widthDp, heightDp)
+            return buildViewsForTier(context, snapshot, tier)
+        }
+
+        private fun resolveSizeTier(widthDp: Int, heightDp: Int): WidgetSizeTier {
+            return when {
+                heightDp < 105 && widthDp < 220 -> WidgetSizeTier.MINI
+                heightDp < 105 -> WidgetSizeTier.SLIM_WIDE
+                widthDp < 220 -> WidgetSizeTier.COMPACT_SQUARE
+                heightDp >= 210 -> WidgetSizeTier.EXPANDED
+                else -> WidgetSizeTier.STANDARD
+            }
+        }
+
+        private fun buildViewsForTier(
+            context: Context,
+            snapshot: WidgetSnapshot,
+            tier: WidgetSizeTier
+        ): RemoteViews {
+            val layoutRes = when (tier) {
+                WidgetSizeTier.MINI -> R.layout.widget_kasflo_mini
+                WidgetSizeTier.SLIM_WIDE -> R.layout.widget_kasflo_slim_wide
+                WidgetSizeTier.COMPACT_SQUARE -> R.layout.widget_kasflo_compact_square
+                WidgetSizeTier.STANDARD -> R.layout.widget_kasflo_quick_add
+                WidgetSizeTier.EXPANDED -> R.layout.widget_kasflo_expanded
+            }
+
+            val views = RemoteViews(context.packageName, layoutRes)
+
+            // Common bindings present in ALL 5 responsive layouts
             views.setTextViewText(R.id.widget_book_name, snapshot.scopePillLabel)
-            views.setTextViewText(R.id.widget_balance_subtitle, snapshot.balanceSubtitle)
-            views.setTextViewText(R.id.widget_month_badge, snapshot.monthLabel)
-            views.setTextViewText(R.id.widget_balance_value, snapshot.balanceFormatted)
-            views.setTextViewText(R.id.widget_month_in, snapshot.monthInFormatted)
-            views.setTextViewText(R.id.widget_month_out, snapshot.monthOutFormatted)
+            views.setTextViewText(
+                R.id.widget_balance_value,
+                if (tier == WidgetSizeTier.MINI) snapshot.compactBalanceFormatted else snapshot.balanceFormatted
+            )
             views.setImageViewResource(
                 R.id.widget_privacy_toggle,
                 if (snapshot.isBalanceHidden) R.drawable.ic_widget_eye_off else R.drawable.ic_widget_eye_on
             )
 
+            // Tier-specific extra info
+            when (tier) {
+                WidgetSizeTier.MINI -> {
+                    // Ultra-compact strip: book scope + compact balance + eye + (+/-)
+                }
+
+                WidgetSizeTier.SLIM_WIDE -> {
+                    // 4x1 bar: logo + scope + full balance + eye + (+ In / - Out)
+                }
+
+                WidgetSizeTier.COMPACT_SQUARE -> {
+                    views.setTextViewText(R.id.widget_compact_flow_line, snapshot.compactFlowLine)
+                }
+
+                WidgetSizeTier.STANDARD -> {
+                    views.setTextViewText(R.id.widget_balance_subtitle, snapshot.balanceSubtitle)
+                    views.setTextViewText(R.id.widget_month_badge, snapshot.monthLabel)
+                    views.setTextViewText(R.id.widget_month_in, snapshot.monthInFormatted)
+                    views.setTextViewText(R.id.widget_month_out, snapshot.monthOutFormatted)
+                }
+
+                WidgetSizeTier.EXPANDED -> {
+                    views.setTextViewText(R.id.widget_balance_subtitle, snapshot.balanceSubtitle)
+                    views.setTextViewText(R.id.widget_month_badge, snapshot.monthLabel)
+                    views.setTextViewText(R.id.widget_month_in, snapshot.monthInFormatted)
+                    views.setTextViewText(R.id.widget_month_out, snapshot.monthOutFormatted)
+                    views.setTextViewText(R.id.widget_net_badge, snapshot.netCashflowFormatted)
+                    views.setTextColor(
+                        R.id.widget_net_badge,
+                        if (snapshot.isBalanceHidden) Color.WHITE
+                        else if (snapshot.netIsNegative) COLOR_OUTFLOW_TEXT
+                        else COLOR_NEUTRAL_NET
+                    )
+
+                    val rowIds = listOf(
+                        Triple(R.id.widget_recent_row_1, R.id.widget_recent_title_1, R.id.widget_recent_amount_1),
+                        Triple(R.id.widget_recent_row_2, R.id.widget_recent_title_2, R.id.widget_recent_amount_2),
+                        Triple(R.id.widget_recent_row_3, R.id.widget_recent_title_3, R.id.widget_recent_amount_3)
+                    )
+
+                    if (snapshot.recentItems.isEmpty()) {
+                        views.setViewVisibility(R.id.widget_recent_empty, View.VISIBLE)
+                        rowIds.forEach { (rowId, _, _) -> views.setViewVisibility(rowId, View.GONE) }
+                    } else {
+                        views.setViewVisibility(R.id.widget_recent_empty, View.GONE)
+                        rowIds.forEachIndexed { idx, (rowId, titleId, amountId) ->
+                            val item = snapshot.recentItems.getOrNull(idx)
+                            if (item != null) {
+                                views.setViewVisibility(rowId, View.VISIBLE)
+                                views.setTextViewText(titleId, item.title)
+                                views.setTextViewText(amountId, item.amountText)
+                                views.setTextColor(
+                                    amountId,
+                                    if (item.isInflow) COLOR_INFLOW_TEXT else COLOR_OUTFLOW_TEXT
+                                )
+                            } else {
+                                views.setViewVisibility(rowId, View.GONE)
+                            }
+                        }
+                    }
+                }
+            }
+
+            bindClickActions(context, views, hasLogo = tier == WidgetSizeTier.SLIM_WIDE || tier == WidgetSizeTier.STANDARD || tier == WidgetSizeTier.EXPANDED)
+            return views
+        }
+
+        private fun bindClickActions(context: Context, views: RemoteViews, hasLogo: Boolean) {
             val immutableFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-            // Tap balance area or logo opens full KasFlo app
+            // Tap balance summary area (and logo when visible) opens full KasFlo app
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -316,9 +529,11 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 immutableFlags
             )
             views.setOnClickPendingIntent(R.id.widget_summary_container, openAppPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_logo, openAppPendingIntent)
+            if (hasLogo) {
+                views.setOnClickPendingIntent(R.id.widget_logo, openAppPendingIntent)
+            }
 
-            // Tap book/balance pill opens Floating Balance Scope Picker over Home Screen
+            // Tap scope pill opens Floating Balance Scope Picker over Home Screen
             val pickScopeIntent = Intent(context, WidgetQuickAddActivity::class.java).apply {
                 action = ACTION_WIDGET_PICK_SCOPE
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
@@ -331,7 +546,7 @@ class KasFloWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_scope_selector, pickScopePendingIntent)
 
-            // Tap eye icon on widget toggles hide/show balance directly & syncs with app
+            // Tap eye icon toggles hide/show balance directly & syncs with app
             val togglePrivacyIntent = Intent(context, KasFloWidgetProvider::class.java).apply {
                 action = ACTION_WIDGET_TOGGLE_PRIVACY
             }
@@ -370,8 +585,6 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 immutableFlags
             )
             views.setOnClickPendingIntent(R.id.btn_widget_quick_out, quickOutPendingIntent)
-
-            return views
         }
     }
 }

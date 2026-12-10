@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -45,6 +46,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.backup.BackupPayload
+import com.example.data.backup.SpreadsheetImportPreview
 import com.example.data.local.AppFontOption
 import com.example.data.local.AppPreferences
 import com.example.data.local.FontSizeOption
@@ -77,6 +80,7 @@ import com.example.ui.KasFloUiState
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.fontFamilyFor
 import com.example.util.DateUtils
+import com.example.util.FormatUtils
 
 @Composable
 fun SettingsDataScreen(
@@ -84,6 +88,7 @@ fun SettingsDataScreen(
     widgetBalanceScope: String,
     availableRelease: ReleaseInfo?,
     pendingRestore: BackupPayload?,
+    pendingExcelImport: SpreadsheetImportPreview?,
     restoreError: String?,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectThemePreset: (ThemePreset) -> Unit,
@@ -97,7 +102,9 @@ fun SettingsDataScreen(
     onExportCsv: (Uri, Boolean) -> Unit,
     onExportJson: (Uri) -> Unit,
     onInspectBackupFile: (Uri) -> Unit,
+    onInspectSpreadsheetFile: (Uri) -> Unit,
     onConfirmRestore: () -> Unit,
+    onConfirmExcelImport: (replaceExisting: Boolean) -> Unit,
     onDismissRestoreDialog: () -> Unit,
     onReloadSampleData: () -> Unit,
     onClearAllData: () -> Unit,
@@ -124,6 +131,12 @@ fun SettingsDataScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) onInspectBackupFile(uri)
+    }
+
+    val excelImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onInspectSpreadsheetFile(uri)
     }
 
     LazyColumn(
@@ -569,6 +582,25 @@ fun SettingsDataScreen(
                         testTag = "export_json_backup_button"
                     )
                     ActionTileButton(
+                        icon = Icons.Rounded.TableChart,
+                        title = "Restore / Impor dari Excel (.xlsx / .csv)",
+                        subtitle = "Baca file Excel atau CSV buatan Anda & tempatkan otomatis ke buku kas",
+                        accentColor = flowColors.inflow,
+                        onClick = {
+                            excelImportLauncher.launch(
+                                arrayOf(
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/csv",
+                                    "application/vnd.ms-excel",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        testTag = "restore_excel_button"
+                    )
+                    ActionTileButton(
                         icon = Icons.Rounded.Restore,
                         title = "Restore Data dari Backup JSON",
                         subtitle = "Dengan validasi struktur & proteksi anti-rusak otomatis",
@@ -748,11 +780,162 @@ fun SettingsDataScreen(
         )
     }
 
+    // Validated Excel / CSV Restore Confirmation & Mode Dialog
+    if (pendingExcelImport != null) {
+        var replaceAllData by remember(pendingExcelImport) { mutableStateOf(false) }
+        val booksPreview = pendingExcelImport.detectedBooks.take(4).joinToString(", ") +
+            if (pendingExcelImport.detectedBooks.size > 4) " (+${pendingExcelImport.detectedBooks.size - 4} lainnya)" else ""
+
+        AlertDialog(
+            onDismissRequest = onDismissRestoreDialog,
+            title = { Text("Restore dari ${pendingExcelImport.sourceFormat}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "File '${pendingExcelImport.fileName}' terbaca dengan baik:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, flowColors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "• ${pendingExcelImport.transactions.size} Transaksi • ${pendingExcelImport.detectedCategories.size} Kategori",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "• Buku Kas (${pendingExcelImport.detectedBooks.size}): $booksPreview",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = flowColors.subtleText
+                            )
+                            Text(
+                                text = "• Masuk: ${FormatUtils.formatRupiah(pendingExcelImport.totalInflow)} | Keluar: ${FormatUtils.formatRupiah(pendingExcelImport.totalOutflow)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (pendingExcelImport.skippedRows > 0) {
+                                Text(
+                                    text = "• ${pendingExcelImport.skippedRows} baris non-transaksi/kosong dilewati otomatis",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = flowColors.subtleText
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "Pilih cara penempatan data:",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Surface(
+                        onClick = { replaceAllData = false },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (!replaceAllData) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else Color.Transparent,
+                        border = BorderStroke(
+                            1.dp,
+                            if (!replaceAllData) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("excel_import_mode_merge")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = !replaceAllData,
+                                onClick = { replaceAllData = false }
+                            )
+                            Column {
+                                Text(
+                                    text = "Gabungkan dengan Data Ada",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Tambahkan ke buku & kategori yang cocok tanpa menghapus data lama",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = flowColors.subtleText
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        onClick = { replaceAllData = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (replaceAllData) flowColors.outflow.copy(alpha = 0.08f) else Color.Transparent,
+                        border = BorderStroke(
+                            1.dp,
+                            if (replaceAllData) flowColors.outflow else flowColors.cardBorder
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("excel_import_mode_replace")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = replaceAllData,
+                                onClick = { replaceAllData = true }
+                            )
+                            Column {
+                                Text(
+                                    text = "Ganti Semua Data (Restore Penuh)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Hapus data saat ini dan isi ulang hanya dari file Excel ini",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = flowColors.subtleText
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onConfirmExcelImport(replaceAllData) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (replaceAllData) flowColors.outflow else MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.testTag("confirm_excel_import_button")
+                ) {
+                    Text(if (replaceAllData) "Ganti & Restore" else "Impor Sekarang")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissRestoreDialog) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
     // Restore Validation Error Dialog
     if (restoreError != null) {
         AlertDialog(
             onDismissRequest = onDismissRestoreDialog,
-            title = { Text("Backup Tidak Valid") },
+            title = { Text("File Restore Tidak Valid") },
             text = {
                 Text("$restoreError\n\nData Anda saat ini tidak diubah dan tetap aman.")
             },
