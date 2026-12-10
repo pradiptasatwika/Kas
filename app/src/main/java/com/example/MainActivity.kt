@@ -499,7 +499,8 @@ private fun KasFloAppRoot(
                                     },
                                     onDismissRestoreDialog = { viewModel.dismissRestoreDialog() },
                                     onReloadSampleData = { viewModel.reloadSampleData() },
-                                    onClearAllData = { viewModel.clearAllData() }
+                                    onClearAllData = { viewModel.clearAllData() },
+                                    onShowMessage = { viewModel.showMessage(it) }
                                 )
                             }
                         }

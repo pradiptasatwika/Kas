@@ -4,6 +4,20 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.3] - 2026-12-09
+
+### Ditambahkan
+- **Kalkulator Nominal di Catat Cepat & Widget**: dukung perhitungan langsung di kolom nominal (`+`, `−`, `×`, `÷`, tanda kurung, pemisah ribuan otomatis) beserta tombol operator cepat (`+ − × ÷ = C`) dan pratinjau hasil hitung real-time.
+- **Restore & Impor dari Excel (`.xlsx` & `.csv`)**: parser `.xlsx` & `.csv` native tanpa library eksternal yang mengenali header otomatis (termasuk multi-sheet, tanggal serial Excel, dan kolom Pemasukan/Pengeluaran terpisah), dengan dialog pratinjau serta pilihan mode **Gabungkan** atau **Ganti Semua Data**.
+- **Widget Layar Utama Responsif & Jendela Melayang**: widget kaca semi-transparan 80% yang bebas diubah ukurannya (5 tingkat tata letak adaptif dari mini hingga penuh dengan 3 transaksi terbaru), pemilih cakupan saldo (buku tertentu / buku aktif / semua buku), dan jendela melayang catat cepat tanpa membuka aplikasi penuh.
+- **Privasi Sembunyikan Saldo (Ikon Mata)**: sembunyikan saldo menjadi titik-titik (`Rp •••••••`) di Dashboard, daftar Buku Kas, dan Widget Home Screen dengan sinkronisasi dua arah.
+- **Pengaturan Preset Tema, Font, & Ukuran Font**: 6 preset warna tema, 5 font bawaan (Plus Jakarta Sans, Inter, Outfit, Space Grotesk, JetBrains Mono), 4 skala ukuran font, badge versi aplikasi di sebelah tulisan KasFlo, dan kartu Analitik yang dapat dibuka/tutup (*expand/collapse*).
+- **Saran & Lapor Bug di Pengaturan**: formulir masukan & laporan bug gratis tanpa login Google dengan pilihan kirim via **WhatsApp**, **Email**, atau **GitHub Issue** beserta opsi menyertakan versi aplikasi & model perangkat.
+
+### Diperbaiki
+- **Tombol Simpan Transaksi Tetap Terlihat Saat Keyboard Muncul**: struktur layout Catat Cepat & jendela melayang widget kini menyematkan tombol Simpan di footer bawah di atas keyboard (`adjustResize` + `imePadding`).
+- **Pembaruan GitHub Actions ke Node.js 24**: meningkatkan `actions/checkout@v6`, `actions/setup-java@v5`, `gradle/actions/setup-gradle@v6`, `actions/upload-artifact@v7`, dan `softprops/action-gh-release@v3` untuk menghilangkan warning depresiasi Node 20 & `setup-java@v4`.
+
 ## [1.2] - 2026-12-09
 
 ### Ditambahkan

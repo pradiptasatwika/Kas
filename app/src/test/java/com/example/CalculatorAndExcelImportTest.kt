@@ -4,6 +4,8 @@ import com.example.data.backup.ExcelImportManager
 import com.example.data.backup.SpreadsheetParseResult
 import com.example.data.local.FlowType
 import com.example.util.AmountExpressionEvaluator
+import com.example.util.FeedbackCategory
+import com.example.util.FeedbackHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -170,6 +172,49 @@ class CalculatorAndExcelImportTest {
         val result = ExcelImportManager.parseSpreadsheetBytes(fakeXls, "old.xls")
         assertTrue(result is SpreadsheetParseResult.Invalid)
         assertTrue((result as SpreadsheetParseResult.Invalid).errorMessage.contains(".xlsx"))
+    }
+
+    @Test
+    fun feedbackHelper_buildsValidMailtoAndGitHubIssueUrls() {
+        val mailto = FeedbackHelper.buildMailtoUriString(
+            category = FeedbackCategory.BUG,
+            title = "Widget delay",
+            message = "Saldo widget telat update",
+            includeDeviceInfo = true,
+            versionName = "1.2",
+            versionCode = 3,
+            deviceSummary = "Pixel 8 (Android 15, API 35)"
+        )
+        assertTrue(mailto.startsWith("mailto:${FeedbackHelper.DEVELOPER_EMAIL}?subject="))
+        assertTrue(mailto.contains("Lapor%20Bug"))
+        assertTrue(mailto.contains("KasFlo%20v1.2"))
+        assertTrue(mailto.contains("Pixel%208"))
+
+        val ghUrl = FeedbackHelper.buildGitHubIssueUrl(
+            category = FeedbackCategory.SUGGESTION,
+            title = "Target tabungan",
+            message = "Tambah target bulanan",
+            includeDeviceInfo = false,
+            versionName = "1.2",
+            versionCode = 3,
+            deviceSummary = "Pixel 8"
+        )
+        assertTrue(ghUrl.startsWith("https://github.com/pradiptasatwika/Kas/issues/new?"))
+        assertTrue(ghUrl.contains("labels=enhancement"))
+        assertFalse(ghUrl.contains("Pixel%208"))
+
+        val waUrl = FeedbackHelper.buildWhatsAppUrl(
+            category = FeedbackCategory.BUG,
+            title = "Crash saat impor",
+            message = "Gagal buka excel",
+            includeDeviceInfo = true,
+            versionName = "1.2",
+            versionCode = 3,
+            deviceSummary = "Samsung A55"
+        )
+        assertTrue(waUrl.startsWith("https://wa.me/6281210154549?text="))
+        assertTrue(waUrl.contains("Lapor%20Bug"))
+        assertTrue(waUrl.contains("Samsung%20A55"))
     }
 
     private fun buildSyntheticXlsxBytes(): ByteArray {

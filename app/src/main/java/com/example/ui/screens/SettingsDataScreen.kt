@@ -26,12 +26,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Restore
@@ -43,9 +48,11 @@ import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +88,8 @@ import com.example.ui.KasFloUiState
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.fontFamilyFor
 import com.example.util.DateUtils
+import com.example.util.FeedbackCategory
+import com.example.util.FeedbackHelper
 import com.example.util.FormatUtils
 
 @Composable
@@ -108,12 +118,18 @@ fun SettingsDataScreen(
     onDismissRestoreDialog: () -> Unit,
     onReloadSampleData: () -> Unit,
     onClearAllData: () -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val flowColors = LocalFlowColors.current
     var csvActiveBookOnly by remember { mutableStateOf(false) }
     var showSampleConfirm by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var feedbackCategory by remember { mutableStateOf(FeedbackCategory.SUGGESTION) }
+    var feedbackTitle by remember { mutableStateOf("") }
+    var feedbackMessage by remember { mutableStateOf("") }
+    var includeDeviceInfo by remember { mutableStateOf(true) }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -674,6 +690,208 @@ fun SettingsDataScreen(
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Cek Pembaruan Sekarang")
+                    }
+                }
+            }
+        }
+
+        // User Feedback & Bug Report Card (100% Free, No Google Sign-In Required)
+        item {
+            DashboardSectionCard(
+                title = "Saran & Lapor Bug",
+                subtitle = "Bantu tingkatkan KasFlo • Gratis & tanpa login Google"
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FeedbackCategory.entries.forEach { cat ->
+                            val selected = feedbackCategory == cat
+                            val catAccent = if (cat == FeedbackCategory.BUG) flowColors.outflow else MaterialTheme.colorScheme.primary
+                            val catIcon = if (cat == FeedbackCategory.BUG) Icons.Rounded.BugReport else Icons.Rounded.Lightbulb
+                            Surface(
+                                onClick = { feedbackCategory = cat },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) catAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) catAccent else flowColors.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("feedback_category_${cat.key}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = catIcon,
+                                        contentDescription = null,
+                                        tint = if (selected) Color.White else catAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = cat.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = feedbackTitle,
+                        onValueChange = { feedbackTitle = it.take(80) },
+                        label = { Text("Topik / Judul singkat (opsional)") },
+                        placeholder = {
+                            Text(
+                                if (feedbackCategory == FeedbackCategory.BUG) {
+                                    "Misal: Angka di widget belum berubah"
+                                } else {
+                                    "Misal: Tambah fitur target tabungan"
+                                }
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feedback_title_input")
+                    )
+
+                    OutlinedTextField(
+                        value = feedbackMessage,
+                        onValueChange = { feedbackMessage = it.take(1000) },
+                        label = {
+                            Text(
+                                if (feedbackCategory == FeedbackCategory.BUG) {
+                                    "Jelaskan kendala atau langkah kejadiannya"
+                                } else {
+                                    "Tulis saran perbaikan atau ide fitur Anda"
+                                }
+                            )
+                        },
+                        placeholder = { Text("Tulis detail masukan Anda di sini...") },
+                        minLines = 3,
+                        maxLines = 5,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("feedback_message_input")
+                    )
+
+                    Surface(
+                        onClick = { includeDeviceInfo = !includeDeviceInfo },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = includeDeviceInfo,
+                                onCheckedChange = { includeDeviceInfo = it }
+                            )
+                            Text(
+                                text = "Sertakan versi KasFlo (v${BuildConfig.VERSION_NAME}) & model HP",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = flowColors.subtleText
+                            )
+                        }
+                    }
+
+                    val canSendFeedback = feedbackMessage.isNotBlank()
+                    Button(
+                        onClick = {
+                            val status = FeedbackHelper.sendViaWhatsApp(
+                                context = context,
+                                category = feedbackCategory,
+                                title = feedbackTitle,
+                                message = feedbackMessage,
+                                includeDeviceInfo = includeDeviceInfo
+                            )
+                            feedbackTitle = ""
+                            feedbackMessage = ""
+                            onShowMessage(status)
+                        },
+                        enabled = canSendFeedback,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = flowColors.inflow,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("feedback_send_whatsapp_button")
+                    ) {
+                        Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Kirim via WhatsApp", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val status = FeedbackHelper.sendViaEmail(
+                                    context = context,
+                                    category = feedbackCategory,
+                                    title = feedbackTitle,
+                                    message = feedbackMessage,
+                                    includeDeviceInfo = includeDeviceInfo
+                                )
+                                feedbackTitle = ""
+                                feedbackMessage = ""
+                                onShowMessage(status)
+                            },
+                            enabled = canSendFeedback,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("feedback_send_email_button")
+                        ) {
+                            Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Kirim Email", maxLines = 1)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val status = FeedbackHelper.openGitHubIssue(
+                                    context = context,
+                                    category = feedbackCategory,
+                                    title = feedbackTitle,
+                                    message = feedbackMessage,
+                                    includeDeviceInfo = includeDeviceInfo
+                                )
+                                feedbackTitle = ""
+                                feedbackMessage = ""
+                                onShowMessage(status)
+                            },
+                            enabled = canSendFeedback,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("feedback_send_github_button")
+                        ) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("GitHub Issue", maxLines = 1)
+                        }
                     }
                 }
             }
