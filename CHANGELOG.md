@@ -7,7 +7,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 ## [1.4] - 2026-12-10
 
 ### Ditambahkan
-- **Scan Nota & Tulisan 100% Offline (ML Kit + CameraX)**:
+- **Scan Nota & Tulisan 100% Offline & FOSS (Tesseract 5 + CameraX)**:
   - Akses cepat dari tombol scan di atas FAB **Catat** dan tombol **Scan Nota** di dalam Catat Cepat.
   - Kamera langsung dengan bingkai pemindai, ketuk-untuk-fokus, lampu flash, mode **Struk Pudar / Kontras Tinggi**, serta dukungan pilih foto/screenshot dari **Galeri** (Photo Picker tanpa izin penyimpanan).
   - Pengurai nota Indonesia offline dengan pengelompokan baris spasial kiri-kanan, perbaikan salah baca angka OCR (`O→0`, `l/I→1`), singkatan tulisan tangan (`rb`, `k`, `jt`), deduksi otomatis `Tunai − Kembali`, deteksi tanggal, nama toko, dan rincian item.

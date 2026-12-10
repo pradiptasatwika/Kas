@@ -433,7 +433,7 @@ private fun CameraCaptureContent(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "100% Offline • ML Kit",
+                        text = "100% Offline • Tesseract FOSS",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.88f)
                     )
