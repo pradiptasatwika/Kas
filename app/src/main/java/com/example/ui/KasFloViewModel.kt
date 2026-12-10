@@ -433,6 +433,7 @@ class KasFloViewModel(
         DateUtils.currentLanguage = language
         viewModelScope.launch {
             repository.setLanguage(language)
+            onWidgetDataChanged()
             showMessage(
                 if (language == AppLanguage.ENGLISH) "Language changed to English"
                 else "Bahasa diubah ke Bahasa Indonesia"

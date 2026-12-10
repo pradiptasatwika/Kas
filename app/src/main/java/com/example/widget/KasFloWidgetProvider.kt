@@ -14,11 +14,13 @@ import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.data.local.AppLanguage
 import com.example.data.local.AppPreferences
 import com.example.data.local.FlowType
 import com.example.data.local.InOutFlowDatabase
 import com.example.domain.CashflowCalculator
 import com.example.domain.PeriodFilter
+import com.example.ui.theme.tr
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
 import kotlinx.coroutines.CoroutineScope
@@ -110,9 +112,10 @@ class KasFloWidgetProvider : AppWidgetProvider() {
 
     private enum class WidgetSizeTier {
         MINI,           // ~2x1 (narrow & short)
-        SLIM_WIDE,      // ~4x1 (wide & short)
-        COMPACT_SQUARE, // ~2x2 / 3x2 (narrow & medium/tall)
-        STANDARD,       // ~4x2 (wide & medium)
+        SLIM_WIDE,      // ~3x1 / 4x1 (wide & short)
+        COMPACT_SQUARE, // ~2x2 (narrow & medium/tall)
+        COMPACT_WIDE,   // ~3x2 / compact 4x2 (wide & medium-short)
+        STANDARD,       // ~4x2 tall (wide & medium-tall)
         EXPANDED        // ~4x3 / 4x4+ (wide & tall)
     }
 
@@ -130,11 +133,19 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         val compactBalanceFormatted: String,
         val monthInFormatted: String,
         val monthOutFormatted: String,
+        val compactInFormatted: String,
+        val compactOutFormatted: String,
         val compactFlowLine: String,
         val netCashflowFormatted: String,
         val netIsNegative: Boolean,
         val recentItems: List<WidgetRecentItem>,
-        val isBalanceHidden: Boolean = false
+        val isBalanceHidden: Boolean = false,
+        val actionInLabel: String = "+ Masuk",
+        val actionOutLabel: String = "- Keluar",
+        val slimInLabel: String = "+ In",
+        val slimOutLabel: String = "- Out",
+        val recentHeaderLabel: String = "Transaksi Terbaru",
+        val recentEmptyLabel: String = "Belum ada transaksi di buku ini"
     )
 
     companion object {
@@ -201,6 +212,9 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 val dao = db.dao()
                 val prefs = AppPreferences(context)
 
+                val language = prefs.appearanceConfig.first().language
+                DateUtils.currentLanguage = language
+
                 val books = dao.getAllBooksOnce()
                 val categoriesById = dao.getAllCategoriesOnce().associateBy { it.id }
                 val activeBooks = books.filter { !it.isArchived }
@@ -213,6 +227,17 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 val (startDate, endDate) = PeriodFilter.ThisMonth.dateRange()
                 val (year, month) = DateUtils.currentYearMonth()
                 val monthShort = DateUtils.formatMonthShortLabel(year, month)
+
+                val inWord = tr(language, "Masuk", "In")
+                val outWord = tr(language, "Keluar", "Out")
+                val netWord = tr(language, "Bersih", "Net")
+                val actionInLabel = tr(language, "+ Masuk", "+ Income")
+                val actionOutLabel = tr(language, "- Keluar", "- Expense")
+                val slimInLabel = "+ In"
+                val slimOutLabel = "- Out"
+                val recentHeaderLabel = tr(language, "Transaksi Terbaru", "Recent Transactions")
+                val recentEmptyLabel = tr(language, "Belum ada transaksi di buku ini", "No transactions in this book yet")
+                val fallbackTxTitle = tr(language, "Transaksi", "Transaction")
 
                 if (widgetScopePref == AppPreferences.SCOPE_ALL_BOOKS && activeBooks.isNotEmpty()) {
                     var combinedBalance = 0L
@@ -234,7 +259,7 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     val currency = activeBooks.first().currency
                     val recentPool = allTx.filter { it.bookId in activeBookIds }.take(3)
                     val recentItems = recentPool.map { tx ->
-                        val catName = categoriesById[tx.categoryId]?.name ?: "Transaksi"
+                        val catName = categoriesById[tx.categoryId]?.name ?: fallbackTxTitle
                         val title = tx.note.ifBlank { catName }
                         val isIn = tx.flowType == FlowType.IN
                         val sign = if (isIn) "+" else "-"
@@ -247,8 +272,12 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     }
 
                     WidgetSnapshot(
-                        scopePillLabel = "Semua Buku ▾",
-                        balanceSubtitle = "Total Saldo • ${activeBooks.size} Buku Aktif",
+                        scopePillLabel = tr(language, "Semua Buku ▾", "All Books ▾"),
+                        balanceSubtitle = tr(
+                            language,
+                            "Total Saldo • ${activeBooks.size} Buku Aktif",
+                            "Total Balance • ${activeBooks.size} Active Books"
+                        ),
                         monthLabel = monthShort,
                         balanceFormatted = if (hideBalance) {
                             FormatUtils.formatMaskedRupiah(currency = currency, dots = 7)
@@ -261,14 +290,24 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             FormatUtils.formatCompactRupiah(combinedBalance, currency)
                         },
                         monthInFormatted = if (hideBalance) {
-                            "↓ Masuk ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "↓ $inWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
-                            "↓ Masuk ${FormatUtils.formatCompactRupiah(combinedIn, currency)}"
+                            "↓ $inWord ${FormatUtils.formatCompactRupiah(combinedIn, currency)}"
                         },
                         monthOutFormatted = if (hideBalance) {
-                            "↑ Keluar ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "↑ $outWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
-                            "↑ Keluar ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
+                            "↑ $outWord ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
+                        },
+                        compactInFormatted = if (hideBalance) {
+                            "↓ ••••"
+                        } else {
+                            "↓ ${FormatUtils.formatCompactRupiah(combinedIn, currency)}"
+                        },
+                        compactOutFormatted = if (hideBalance) {
+                            "↑ ••••"
+                        } else {
+                            "↑ ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
                         },
                         compactFlowLine = if (hideBalance) {
                             "↓ •••• • ↑ ••••"
@@ -276,14 +315,20 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             "↓ ${FormatUtils.formatCompactRupiah(combinedIn, currency)} • ↑ ${FormatUtils.formatCompactRupiah(combinedOut, currency)}"
                         },
                         netCashflowFormatted = if (hideBalance) {
-                            "Bersih ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "$netWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
                             val sign = if (combinedNet > 0L) "+" else ""
-                            "Bersih $sign${FormatUtils.formatCompactRupiah(combinedNet, currency)}"
+                            "$netWord $sign${FormatUtils.formatCompactRupiah(combinedNet, currency)}"
                         },
                         netIsNegative = combinedNet < 0L,
                         recentItems = recentItems,
-                        isBalanceHidden = hideBalance
+                        isBalanceHidden = hideBalance,
+                        actionInLabel = actionInLabel,
+                        actionOutLabel = actionOutLabel,
+                        slimInLabel = slimInLabel,
+                        slimOutLabel = slimOutLabel,
+                        recentHeaderLabel = recentHeaderLabel,
+                        recentEmptyLabel = recentEmptyLabel
                     )
                 } else {
                     val pinnedBookId = AppPreferences.parseBookId(widgetScopePref)
@@ -313,13 +358,13 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     val currency = targetBook?.currency ?: "IDR"
                     val displayName = targetBook?.name ?: "KasFlo"
                     val subtitle = if (pinnedBookId != null) {
-                        "Saldo Buku • Tersinkron Otomatis"
+                        tr(language, "Saldo Buku • Tersinkron Otomatis", "Book Balance • Auto-Synced")
                     } else {
-                        "Saldo Aktif • Ikuti Aplikasi"
+                        tr(language, "Saldo Aktif • Ikuti Aplikasi", "Active Balance • Synced")
                     }
 
                     val recentItems = bookTx.take(3).map { tx ->
-                        val catName = categoriesById[tx.categoryId]?.name ?: "Transaksi"
+                        val catName = categoriesById[tx.categoryId]?.name ?: fallbackTxTitle
                         val title = tx.note.ifBlank { catName }
                         val isIn = tx.flowType == FlowType.IN
                         val sign = if (isIn) "+" else "-"
@@ -346,14 +391,24 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             FormatUtils.formatCompactRupiah(summary.currentBalance, currency)
                         },
                         monthInFormatted = if (hideBalance) {
-                            "↓ Masuk ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "↓ $inWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
-                            "↓ Masuk ${FormatUtils.formatCompactRupiah(summary.totalInflow, currency)}"
+                            "↓ $inWord ${FormatUtils.formatCompactRupiah(summary.totalInflow, currency)}"
                         },
                         monthOutFormatted = if (hideBalance) {
-                            "↑ Keluar ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "↑ $outWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
-                            "↑ Keluar ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
+                            "↑ $outWord ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
+                        },
+                        compactInFormatted = if (hideBalance) {
+                            "↓ ••••"
+                        } else {
+                            "↓ ${FormatUtils.formatCompactRupiah(summary.totalInflow, currency)}"
+                        },
+                        compactOutFormatted = if (hideBalance) {
+                            "↑ ••••"
+                        } else {
+                            "↑ ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
                         },
                         compactFlowLine = if (hideBalance) {
                             "↓ •••• • ↑ ••••"
@@ -361,30 +416,45 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                             "↓ ${FormatUtils.formatCompactRupiah(summary.totalInflow, currency)} • ↑ ${FormatUtils.formatCompactRupiah(summary.totalOutflow, currency)}"
                         },
                         netCashflowFormatted = if (hideBalance) {
-                            "Bersih ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
+                            "$netWord ${FormatUtils.formatMaskedRupiah(currency = currency, dots = 5)}"
                         } else {
                             val sign = if (summary.netCashflow > 0L) "+" else ""
-                            "Bersih $sign${FormatUtils.formatCompactRupiah(summary.netCashflow, currency)}"
+                            "$netWord $sign${FormatUtils.formatCompactRupiah(summary.netCashflow, currency)}"
                         },
                         netIsNegative = summary.netCashflow < 0L,
                         recentItems = recentItems,
-                        isBalanceHidden = hideBalance
+                        isBalanceHidden = hideBalance,
+                        actionInLabel = actionInLabel,
+                        actionOutLabel = actionOutLabel,
+                        slimInLabel = slimInLabel,
+                        slimOutLabel = slimOutLabel,
+                        recentHeaderLabel = recentHeaderLabel,
+                        recentEmptyLabel = recentEmptyLabel
                     )
                 }
             } catch (_: Exception) {
+                val lang = DateUtils.currentLanguage
                 WidgetSnapshot(
                     scopePillLabel = "KasFlo ▾",
-                    balanceSubtitle = "Saldo Aktif",
-                    monthLabel = "Bulan Ini",
+                    balanceSubtitle = tr(lang, "Saldo Aktif", "Active Balance"),
+                    monthLabel = tr(lang, "Bulan Ini", "This Month"),
                     balanceFormatted = "Rp 0",
                     compactBalanceFormatted = "Rp 0",
-                    monthInFormatted = "↓ Masuk Rp 0",
-                    monthOutFormatted = "↑ Keluar Rp 0",
+                    monthInFormatted = tr(lang, "↓ Masuk Rp 0", "↓ In Rp 0"),
+                    monthOutFormatted = tr(lang, "↑ Keluar Rp 0", "↑ Out Rp 0"),
+                    compactInFormatted = "↓ Rp 0",
+                    compactOutFormatted = "↑ Rp 0",
                     compactFlowLine = "↓ Rp 0 • ↑ Rp 0",
-                    netCashflowFormatted = "Bersih Rp 0",
+                    netCashflowFormatted = tr(lang, "Bersih Rp 0", "Net Rp 0"),
                     netIsNegative = false,
                     recentItems = emptyList(),
-                    isBalanceHidden = false
+                    isBalanceHidden = false,
+                    actionInLabel = tr(lang, "+ Masuk", "+ Income"),
+                    actionOutLabel = tr(lang, "- Keluar", "- Expense"),
+                    slimInLabel = "+ In",
+                    slimOutLabel = "- Out",
+                    recentHeaderLabel = tr(lang, "Transaksi Terbaru", "Recent Transactions"),
+                    recentEmptyLabel = tr(lang, "Belum ada transaksi di buku ini", "No transactions in this book yet")
                 )
             }
         }
@@ -396,11 +466,12 @@ class KasFloWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val sizeMapping = mapOf(
-                    SizeF(110f, 56f) to buildViewsForTier(context, snapshot, WidgetSizeTier.MINI),
-                    SizeF(220f, 56f) to buildViewsForTier(context, snapshot, WidgetSizeTier.SLIM_WIDE),
-                    SizeF(110f, 108f) to buildViewsForTier(context, snapshot, WidgetSizeTier.COMPACT_SQUARE),
-                    SizeF(220f, 118f) to buildViewsForTier(context, snapshot, WidgetSizeTier.STANDARD),
-                    SizeF(220f, 210f) to buildViewsForTier(context, snapshot, WidgetSizeTier.EXPANDED)
+                    SizeF(100f, 50f) to buildViewsForTier(context, snapshot, WidgetSizeTier.MINI),
+                    SizeF(215f, 50f) to buildViewsForTier(context, snapshot, WidgetSizeTier.SLIM_WIDE),
+                    SizeF(100f, 108f) to buildViewsForTier(context, snapshot, WidgetSizeTier.COMPACT_SQUARE),
+                    SizeF(200f, 116f) to buildViewsForTier(context, snapshot, WidgetSizeTier.COMPACT_WIDE),
+                    SizeF(200f, 190f) to buildViewsForTier(context, snapshot, WidgetSizeTier.STANDARD),
+                    SizeF(200f, 260f) to buildViewsForTier(context, snapshot, WidgetSizeTier.EXPANDED)
                 )
                 return RemoteViews(sizeMapping)
             }
@@ -413,11 +484,12 @@ class KasFloWidgetProvider : AppWidgetProvider() {
 
         private fun resolveSizeTier(widthDp: Int, heightDp: Int): WidgetSizeTier {
             return when {
-                heightDp < 105 && widthDp < 220 -> WidgetSizeTier.MINI
-                heightDp < 105 -> WidgetSizeTier.SLIM_WIDE
-                widthDp < 220 -> WidgetSizeTier.COMPACT_SQUARE
-                heightDp >= 210 -> WidgetSizeTier.EXPANDED
-                else -> WidgetSizeTier.STANDARD
+                widthDp < 200 && heightDp < 108 -> WidgetSizeTier.MINI
+                widthDp < 200 -> WidgetSizeTier.COMPACT_SQUARE
+                heightDp < 116 -> if (widthDp >= 215) WidgetSizeTier.SLIM_WIDE else WidgetSizeTier.MINI
+                heightDp < 190 -> WidgetSizeTier.COMPACT_WIDE
+                heightDp < 260 -> WidgetSizeTier.STANDARD
+                else -> WidgetSizeTier.EXPANDED
             }
         }
 
@@ -430,13 +502,14 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 WidgetSizeTier.MINI -> R.layout.widget_kasflo_mini
                 WidgetSizeTier.SLIM_WIDE -> R.layout.widget_kasflo_slim_wide
                 WidgetSizeTier.COMPACT_SQUARE -> R.layout.widget_kasflo_compact_square
+                WidgetSizeTier.COMPACT_WIDE -> R.layout.widget_kasflo_compact_wide
                 WidgetSizeTier.STANDARD -> R.layout.widget_kasflo_quick_add
                 WidgetSizeTier.EXPANDED -> R.layout.widget_kasflo_expanded
             }
 
             val views = RemoteViews(context.packageName, layoutRes)
 
-            // Common bindings present in ALL 5 responsive layouts
+            // Common bindings present in ALL 6 responsive layouts
             views.setTextViewText(R.id.widget_book_name, snapshot.scopePillLabel)
             views.setTextViewText(
                 R.id.widget_balance_value,
@@ -447,18 +520,27 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 if (snapshot.isBalanceHidden) R.drawable.ic_widget_eye_off else R.drawable.ic_widget_eye_on
             )
 
-            // Tier-specific extra info
+            // Tier-specific extra info & localized button labels
             when (tier) {
                 WidgetSizeTier.MINI -> {
-                    // Ultra-compact strip: book scope + compact balance + eye + (+/-)
+                    // Ultra-compact 2x1: book scope + eye on top, compact balance + (+/-) on bottom
                 }
 
                 WidgetSizeTier.SLIM_WIDE -> {
-                    // 4x1 bar: logo + scope + full balance + eye + (+ In / - Out)
+                    views.setTextViewText(R.id.btn_widget_quick_in, snapshot.slimInLabel)
+                    views.setTextViewText(R.id.btn_widget_quick_out, snapshot.slimOutLabel)
                 }
 
                 WidgetSizeTier.COMPACT_SQUARE -> {
                     views.setTextViewText(R.id.widget_compact_flow_line, snapshot.compactFlowLine)
+                }
+
+                WidgetSizeTier.COMPACT_WIDE -> {
+                    views.setTextViewText(R.id.widget_month_badge, snapshot.monthLabel)
+                    views.setTextViewText(R.id.widget_month_in, snapshot.compactInFormatted)
+                    views.setTextViewText(R.id.widget_month_out, snapshot.compactOutFormatted)
+                    views.setTextViewText(R.id.btn_widget_quick_in, snapshot.actionInLabel)
+                    views.setTextViewText(R.id.btn_widget_quick_out, snapshot.actionOutLabel)
                 }
 
                 WidgetSizeTier.STANDARD -> {
@@ -466,6 +548,8 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_month_badge, snapshot.monthLabel)
                     views.setTextViewText(R.id.widget_month_in, snapshot.monthInFormatted)
                     views.setTextViewText(R.id.widget_month_out, snapshot.monthOutFormatted)
+                    views.setTextViewText(R.id.btn_widget_quick_in, snapshot.actionInLabel)
+                    views.setTextViewText(R.id.btn_widget_quick_out, snapshot.actionOutLabel)
                 }
 
                 WidgetSizeTier.EXPANDED -> {
@@ -474,6 +558,10 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_month_in, snapshot.monthInFormatted)
                     views.setTextViewText(R.id.widget_month_out, snapshot.monthOutFormatted)
                     views.setTextViewText(R.id.widget_net_badge, snapshot.netCashflowFormatted)
+                    views.setTextViewText(R.id.widget_recent_header, snapshot.recentHeaderLabel)
+                    views.setTextViewText(R.id.widget_recent_empty, snapshot.recentEmptyLabel)
+                    views.setTextViewText(R.id.btn_widget_quick_in, snapshot.actionInLabel)
+                    views.setTextViewText(R.id.btn_widget_quick_out, snapshot.actionOutLabel)
                     views.setTextColor(
                         R.id.widget_net_badge,
                         if (snapshot.isBalanceHidden) Color.WHITE
@@ -510,7 +598,11 @@ class KasFloWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            bindClickActions(context, views, hasLogo = tier == WidgetSizeTier.SLIM_WIDE || tier == WidgetSizeTier.STANDARD || tier == WidgetSizeTier.EXPANDED)
+            val hasLogo = tier == WidgetSizeTier.SLIM_WIDE ||
+                tier == WidgetSizeTier.COMPACT_WIDE ||
+                tier == WidgetSizeTier.STANDARD ||
+                tier == WidgetSizeTier.EXPANDED
+            bindClickActions(context, views, hasLogo = hasLogo)
             return views
         }
 
