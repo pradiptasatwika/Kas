@@ -1,11 +1,9 @@
-## Apa yang Baru di KasFlo v1.3
+## Apa yang Baru di KasFlo v1.4
 
-Pembaruan **KasFlo v1.3** membawa pengalaman pencatatan keuangan yang makin cepat, fleksibel, dan personal — mulai dari **kalkulator nominal**, **restore dari file Excel**, **widget responsif**, hingga **personalisasi tema & font**!
+Pembaruan **KasFlo v1.4** menghadirkan fitur **Scan Nota & Tulisan (100% Offline)** yang akurat beserta pengalaman **pembaruan aplikasi di latar belakang** yang jauh lebih mulus!
 
 ### Sorotan Pembaruan
-- **Kalkulator Nominal & Tombol Simpan Anti-Ketutup Keyboard**: Ketik hitungan langsung di kolom nominal (mis. `25000+20000`, `−`, `×`, `÷`) atau gunakan tombol operator cepat (`+ − × ÷ = C`). Tombol **Simpan Transaksi** kini tetap terlihat menempel di atas keyboard di Catat Cepat maupun jendela melayang widget.
-- **Restore & Impor dari Excel (`.xlsx` & `.csv`)**: Baca file Excel buatan sendiri maupun hasil ekspor (mendukung multi-sheet, tanggal Excel, dan kolom Pemasukan/Pengeluaran terpisah), lengkap dengan pratinjau data serta pilihan **Gabungkan** atau **Ganti Semua Data**.
-- **Widget Layar Utama Responsif & Bebas Diatur Ukurannya**: Ubah ukuran widget ke kecil, lebar, kotak, hingga besar — informasi di dalamnya otomatis menyesuaikan hingga menampilkan arus kas bersih & daftar transaksi terbaru, plus jendela melayang catat cepat tanpa membuka aplikasi penuh.
-- **Sembunyikan Saldo (Privasi Ikon Mata)**: Ketuk ikon mata di kartu Saldo atau langsung di widget untuk menyamarkan nominal menjadi titik-titik (`Rp •••••••`), tersinkron otomatis antara aplikasi & widget.
-- **Personalisasi Tema, Font, & Ukuran Teks**: Pilih dari 6 preset warna tema, 5 gaya font bawaan, 4 skala ukuran teks, badge versi di sebelah judul KasFlo, serta bagian Analitik yang bisa dibuka/tutup sesuai kebutuhan.
-- **Saran & Lapor Bug**: Kirim masukan fitur atau laporan bug langsung dari menu Data melalui **WhatsApp**, **Email**, atau **GitHub Issue**.
+- **Scan Nota & Tulisan (100% Offline)**: Foto struk belanja, bukti transfer, maupun catatan tulisan tangan langsung dari kamera (dilengkapi tap-to-focus, flash, bingkai nota, dan mode **Struk Pudar / Kontras Tinggi**) atau ambil dari **Galeri** tanpa internet.
+- **Preview Hasil Bacaan Bisa Diedit**: Ketuk foto untuk diperbesar, edit langsung **Teks Bacaan** (lalu ketuk **Terapkan Perubahan & Auto Kategori** untuk analisis ulang), atau edit/tambah/hapus baris di **Rincian Item** dan jumlahkan item yang dicentang.
+- **Auto Kategori & Edit Kategori Langsung**: Kategori terdeteksi otomatis secara offline (termasuk mengenali singkatan tulisan tangan seperti `rb`, `k`, `jt`, potongan `Tunai − Kembali`, dan nama toko Indonesia), serta tersedia tombol **Edit** dan **+ Kategori Baru** langsung di layar preview sebelum **Simpan Langsung** atau **Edit di Form**.
+- **Unduh Pembaruan di Latar Belakang & Notifikasi 1-Ketuk**: Tetap pakai KasFlo sambil mengunduh update lewat tombol **Lanjut di Latar Belakang**, lalu pasang kapan siap dari banner atas **Pasang & Restart**. Begitu selesai terpasang, KasFlo otomatis membersihkan file sisa instalasi, menyegarkan widget, dan menampilkan notifikasi 1-ketuk untuk langsung membuka kembali aplikasi.

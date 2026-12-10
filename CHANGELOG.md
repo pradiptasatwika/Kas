@@ -4,6 +4,20 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.4] - 2026-12-10
+
+### Ditambahkan
+- **Scan Nota & Tulisan 100% Offline (ML Kit + CameraX)**:
+  - Akses cepat dari tombol scan di atas FAB **Catat** dan tombol **Scan Nota** di dalam Catat Cepat.
+  - Kamera langsung dengan bingkai pemindai, ketuk-untuk-fokus, lampu flash, mode **Struk Pudar / Kontras Tinggi**, serta dukungan pilih foto/screenshot dari **Galeri** (Photo Picker tanpa izin penyimpanan).
+  - Pengurai nota Indonesia offline dengan pengelompokan baris spasial kiri-kanan, perbaikan salah baca angka OCR (`O→0`, `l/I→1`), singkatan tulisan tangan (`rb`, `k`, `jt`), deduksi otomatis `Tunai − Kembali`, deteksi tanggal, nama toko, dan rincian item.
+- **Preview Hasil Scan Editable, Auto Kategori, & Editor Kategori Inline**:
+  - Pratinjau foto nota layar penuh, tab **Teks Bacaan** yang bisa diedit dan dianalisis ulang offline, serta tab **Rincian Item** dengan edit/tambah/hapus item dan penjumlahan item terpilih.
+  - **Auto Kategori** otomatis secara real-time dengan lencana `Auto`, ditambah mode **Edit Kategori** dan chip **+ Kategori Baru** langsung di layar preview, serta pilihan **Simpan Langsung** atau **Edit di Form**.
+- **Pembaruan In-App di Latar Belakang & Notifikasi Pasca-Update (`MY_PACKAGE_REPLACED`)**:
+  - Opsi **Lanjut di Latar Belakang** saat mengunduh pembaruan dengan banner status mengambang di atas layar hingga tombol **Pasang & Restart** saat file siap dipasang, plus tombol **Restart Aplikasi** saat selesai.
+  - Penerima sistem `MY_PACKAGE_REPLACED` yang otomatis membersihkan sisa file installer, menyegarkan widget home screen, dan menampilkan notifikasi 1-ketuk untuk membuka kembali KasFlo segera setelah pemasangan selesai.
+
 ## [1.3] - 2026-12-09
 
 ### Ditambahkan

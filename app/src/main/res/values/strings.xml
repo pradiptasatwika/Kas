@@ -37,4 +37,8 @@
     <string name="cd_open_tutorial">Buka panduan interaktif KasFlo</string>
     <string name="cd_hide_balance">Sembunyikan nominal saldo</string>
     <string name="cd_show_balance">Tampilkan nominal saldo</string>
+    <string name="cd_scan_receipt">Scan nota atau tulisan secara offline</string>
+    <string name="cd_toggle_flash">Nyalakan atau matikan lampu kilat kamera</string>
+    <string name="cd_capture_receipt">Ambil foto nota untuk dipindai</string>
+    <string name="cd_pick_receipt_gallery">Pilih foto nota dari galeri</string>
 </resources>

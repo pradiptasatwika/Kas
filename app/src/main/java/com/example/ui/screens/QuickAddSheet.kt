@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -86,6 +87,7 @@ import com.example.data.local.BookEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.FlowType
 import com.example.data.local.TransactionEntity
+import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
@@ -105,6 +107,8 @@ fun QuickAddTransactionSheet(
     outCategories: List<CategoryEntity>,
     initialFlowType: String = FlowType.OUT,
     editingTransaction: TransactionEntity? = null,
+    scannedPrefill: ScannedTransactionPrefill? = null,
+    onOpenReceiptScanner: (() -> Unit)? = null,
     onImportReceipt: suspend (Uri) -> String?,
     onAddCategory: suspend (name: String, flowType: String, icon: String, color: String, monthlyBudget: Long?) -> Long?,
     onUpdateCategory: (CategoryEntity) -> Unit,
@@ -126,12 +130,15 @@ fun QuickAddTransactionSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    var flowType by remember(editingTransaction, initialFlowType) {
-        mutableStateOf(editingTransaction?.flowType ?: initialFlowType)
+    var flowType by remember(editingTransaction, scannedPrefill, initialFlowType) {
+        mutableStateOf(editingTransaction?.flowType ?: scannedPrefill?.flowType ?: initialFlowType)
     }
-    var amountInput by remember(editingTransaction) {
+    var amountInput by remember(editingTransaction, scannedPrefill) {
         mutableStateOf(
-            editingTransaction?.amount?.takeIf { it > 0L }?.toString() ?: ""
+            (editingTransaction?.amount ?: scannedPrefill?.amount)
+                ?.takeIf { it > 0L }
+                ?.toString()
+                ?: ""
         )
     }
     val evaluatedAmount = remember(amountInput) {
@@ -143,17 +150,22 @@ fun QuickAddTransactionSheet(
         mutableLongStateOf(editingTransaction?.bookId ?: initialBookId)
     }
     val visibleCategories = if (flowType == FlowType.IN) inCategories else outCategories
-    var selectedCategoryId by remember(editingTransaction, initialFlowType) {
-        mutableLongStateOf(editingTransaction?.categoryId ?: visibleCategories.firstOrNull()?.id ?: 0L)
+    var selectedCategoryId by remember(editingTransaction, scannedPrefill, initialFlowType) {
+        mutableLongStateOf(
+            editingTransaction?.categoryId
+                ?: scannedPrefill?.categoryId?.takeIf { id -> visibleCategories.any { it.id == id } }
+                ?: visibleCategories.firstOrNull()?.id
+                ?: 0L
+        )
     }
-    var txDate by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.txDate ?: DateUtils.todayIso())
+    var txDate by remember(editingTransaction, scannedPrefill) {
+        mutableStateOf(editingTransaction?.txDate ?: scannedPrefill?.txDate ?: DateUtils.todayIso())
     }
-    var note by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.note ?: "")
+    var note by remember(editingTransaction, scannedPrefill) {
+        mutableStateOf(editingTransaction?.note ?: scannedPrefill?.note ?: "")
     }
-    var attachmentPath by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.attachmentPath)
+    var attachmentPath by remember(editingTransaction, scannedPrefill) {
+        mutableStateOf(editingTransaction?.attachmentPath ?: scannedPrefill?.attachmentPath)
     }
     var isImportingReceipt by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -226,11 +238,44 @@ fun QuickAddTransactionSheet(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.cd_close)
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (editingTransaction == null && onOpenReceiptScanner != null) {
+                        Surface(
+                            onClick = onOpenReceiptScanner,
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.testTag("quick_add_scan_receipt_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DocumentScanner,
+                                    contentDescription = stringResource(R.string.cd_scan_receipt),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Scan Nota",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close)
+                        )
+                    }
                 }
             }
 

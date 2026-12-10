@@ -1,0 +1,195 @@
+package com.example
+
+import com.example.data.local.CategoryEntity
+import com.example.data.local.FlowType
+import com.example.data.ocr.OcrTextLine
+import com.example.data.ocr.ReceiptOcrParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReceiptOcrParserTest {
+
+    private val sampleOutCategories = listOf(
+        CategoryEntity(id = 1, name = "Makan & Minum", flowType = FlowType.OUT, icon = "restaurant", color = "#EA580C", sortOrder = 1),
+        CategoryEntity(id = 2, name = "Transportasi", flowType = FlowType.OUT, icon = "directions_car", color = "#2563EB", sortOrder = 2),
+        CategoryEntity(id = 3, name = "Belanja Harian", flowType = FlowType.OUT, icon = "shopping_bag", color = "#DB2777", sortOrder = 3),
+        CategoryEntity(id = 4, name = "Tagihan & Utilitas", flowType = FlowType.OUT, icon = "receipt_long", color = "#7C3AED", sortOrder = 4),
+        CategoryEntity(id = 5, name = "Kopi & Nongkrong", flowType = FlowType.OUT, icon = "local_cafe", color = "#E11D48", sortOrder = 5),
+        CategoryEntity(id = 6, name = "Kesehatan", flowType = FlowType.OUT, icon = "medical_services", color = "#0891B2", sortOrder = 6)
+    )
+
+    private val sampleInCategories = listOf(
+        CategoryEntity(id = 10, name = "Gaji", flowType = FlowType.IN, icon = "payments", color = "#059669", sortOrder = 1),
+        CategoryEntity(id = 11, name = "Penjualan", flowType = FlowType.IN, icon = "storefront", color = "#16A34A", sortOrder = 2)
+    )
+
+    @Test
+    fun parsesIndomaretThermalReceiptWithSpatialColumns() {
+        val spatialLines = listOf(
+            OcrTextLine("PT. INDOMARCO PRISMATAMA", left = 40, top = 20, right = 420, bottom = 50),
+            OcrTextLine("JL. SUDIRMAN NO 12 JAKARTA", left = 40, top = 60, right = 420, bottom = 86),
+            OcrTextLine("14/03/26 19:22 KASIR: RINA", left = 40, top = 96, right = 380, bottom = 122),
+            OcrTextLine("AQUA 600ML", left = 40, top = 140, right = 220, bottom = 166),
+            OcrTextLine("4.500", left = 360, top = 142, right = 440, bottom = 168),
+            OcrTextLine("ROTI TAWAR SARI ROTI", left = 40, top = 180, right = 270, bottom = 206),
+            OcrTextLine("18.000", left = 350, top = 181, right = 440, bottom = 207),
+            OcrTextLine("SUBTOTAL", left = 40, top = 230, right = 180, bottom = 256),
+            OcrTextLine("22.500", left = 350, top = 232, right = 440, bottom = 258),
+            OcrTextLine("TOTAL BELANJA", left = 40, top = 270, right = 220, bottom = 298),
+            OcrTextLine("Rp 22.500", left = 330, top = 272, right = 440, bottom = 300),
+            OcrTextLine("TUNAI", left = 40, top = 310, right = 150, bottom = 336),
+            OcrTextLine("50.000", left = 350, top = 312, right = 440, bottom = 338),
+            OcrTextLine("KEMBALI", left = 40, top = 350, right = 160, bottom = 376),
+            OcrTextLine("27.500", left = 350, top = 352, right = 440, bottom = 378)
+        )
+
+        val result = ReceiptOcrParser.parseSpatialLines(
+            spatialLines = spatialLines,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(22_500L, result.detectedAmount)
+        assertEquals(FlowType.OUT, result.flowType)
+        assertEquals("2026-03-14", result.detectedDateIso)
+        assertEquals("Indomaret", result.merchantOrTitle)
+        assertEquals(3L, result.suggestedCategoryId) // Belanja Harian
+        assertFalse(result.isHandwrittenListLikely)
+    }
+
+    @Test
+    fun repairsOcrTyposAndMatchesCoffeeCategory() {
+        val raw = """
+            KOPI KENANGAN
+            18 Mar 2026 09:15
+            Kopi Kenangan Mantan Regular   24.000
+            Matcha Latte Large             28.O00
+            Grand Total                    Rp 52.O00,-
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(52_000L, result.detectedAmount)
+        assertEquals("2026-03-18", result.detectedDateIso)
+        assertEquals("Kopi Kenangan", result.merchantOrTitle)
+        assertEquals(5L, result.suggestedCategoryId) // Kopi & Nongkrong
+    }
+
+    @Test
+    fun deducesTotalFromTunaiMinusKembaliWhenTotalLineIsFaded() {
+        val raw = """
+            WARUNG SOTO BETAWI
+            10-04-2026
+            Soto Daging         35.000
+            Es Teh Manis         7.500
+            TUNAI              100.000
+            KEMBALI             57.500
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(42_500L, result.detectedAmount)
+        assertEquals("2026-04-10", result.detectedDateIso)
+        assertEquals(1L, result.suggestedCategoryId) // Makan & Minum
+    }
+
+    @Test
+    fun parsesHandwrittenShoppingNoteWithIndonesianShorthand() {
+        val raw = """
+            1. Beras 5kg 65rb
+            2. Telur 28k
+            3. Minyak goreng 32.500
+            4. Parkir 5rb
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(130_500L, result.detectedAmount)
+        assertTrue(result.isHandwrittenListLikely)
+        assertEquals(4, result.lineItems.size)
+        assertEquals(3L, result.suggestedCategoryId) // Belanja Harian
+        assertTrue(result.suggestedNote.contains("Beras"))
+    }
+
+    @Test
+    fun detectsInflowTransferAndSalaryCategory() {
+        val raw = """
+            BUKTI TRANSFER DITERIMA
+            25 Maret 2026
+            Gaji Bulanan PT Maju Jaya
+            Nominal Transfer: Rp 7.500.000,00
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(7_500_000L, result.detectedAmount)
+        assertEquals(FlowType.IN, result.flowType)
+        assertEquals("2026-03-25", result.detectedDateIso)
+        assertEquals(10L, result.suggestedCategoryId) // Gaji
+    }
+
+    @Test
+    fun ignoresPhoneNumbersAndBarcodesAndHandlesSplitRowTotal() {
+        val raw = """
+            SPBU PERTAMINA 34.12101
+            Telp 0812-3456-7890
+            REF: 8991002109876
+            Pertamax 10L
+            TOTAL BAYAR
+            Rp 135.000
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(135_000L, result.detectedAmount)
+        assertEquals("SPBU Pertamina", result.merchantOrTitle)
+        assertEquals(2L, result.suggestedCategoryId) // Transportasi
+    }
+
+    @Test
+    fun liveAutoCategoryMatchesEditedTextAndCustomCategories() {
+        val apotekCat = ReceiptOcrParser.suggestCategoryForText(
+            text = "Apotek Kimia Farma - Vitamin C 45rb",
+            flowType = FlowType.OUT,
+            categories = sampleOutCategories
+        )
+        assertEquals(6L, apotekCat?.id) // Kesehatan
+
+        val customCats = sampleOutCategories + CategoryEntity(
+            id = 99,
+            name = "Hewan Peliharaan",
+            flowType = FlowType.OUT,
+            icon = "pets",
+            color = "#0EA5E9",
+            sortOrder = 9
+        )
+        val customMatch = ReceiptOcrParser.suggestCategoryForText(
+            text = "Makanan hewan peliharaan 80rb",
+            flowType = FlowType.OUT,
+            categories = customCats
+        )
+        assertEquals(99L, customMatch?.id)
+    }
+}

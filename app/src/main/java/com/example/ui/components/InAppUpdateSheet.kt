@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -74,6 +76,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -96,6 +99,10 @@ sealed class UpdateUiState {
         val progress: Float,
         val speedBytesPerSec: Long
     ) : UpdateUiState()
+    data class ReadyToInstall(
+        val release: ReleaseInfo,
+        val apkFile: File
+    ) : UpdateUiState()
     data class PermissionRequired(
         val release: ReleaseInfo,
         val apkFile: File
@@ -114,17 +121,20 @@ sealed class UpdateUiState {
 fun InAppUpdateSheet(
     state: UpdateUiState,
     onStartDownload: (ReleaseInfo) -> Unit,
+    onInstallNow: () -> Unit,
+    onMinimize: () -> Unit,
     onCancelDownload: () -> Unit,
     onRequestInstallPermission: () -> Unit,
+    onRestartApp: () -> Unit,
     onRetryCheck: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val flowColors = LocalFlowColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isBusy = state is UpdateUiState.Downloading || state is UpdateUiState.Installing
+    val isInstalling = state is UpdateUiState.Installing
 
     ModalBottomSheet(
-        onDismissRequest = { if (!isBusy) onDismiss() },
+        onDismissRequest = { if (!isInstalling) onDismiss() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -158,7 +168,7 @@ fun InAppUpdateSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                if (!isBusy) {
+                if (!isInstalling) {
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -193,7 +203,16 @@ fun InAppUpdateSheet(
                 is UpdateUiState.Downloading -> {
                     DownloadingUpdateVisual(
                         state = state,
+                        onMinimize = onMinimize,
                         onCancel = onCancelDownload
+                    )
+                }
+
+                is UpdateUiState.ReadyToInstall -> {
+                    ReadyToInstallVisual(
+                        release = state.release,
+                        onInstallNow = onInstallNow,
+                        onLater = onMinimize
                     )
                 }
 
@@ -212,6 +231,7 @@ fun InAppUpdateSheet(
                 is UpdateUiState.Completed -> {
                     CompletedUpdateVisual(
                         message = state.message,
+                        onRestartApp = onRestartApp,
                         onDismiss = onDismiss
                     )
                 }
@@ -226,6 +246,148 @@ fun InAppUpdateSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun UpdateStatusBanner(
+    state: UpdateUiState,
+    onOpenSheet: () -> Unit,
+    onInstallNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val flowColors = LocalFlowColors.current
+    when (state) {
+        is UpdateUiState.Downloading -> {
+            val pct = (state.progress.coerceIn(0f, 1f) * 100f).roundToInt()
+            Surface(
+                onClick = onOpenSheet,
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                shadowElevation = 4.dp,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("update_downloading_banner")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowDownward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Mengunduh KasFlo v${state.release.versionName} • $pct%",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Detail",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = flowColors.inflow,
+                        trackColor = flowColors.cardBorder
+                    )
+                }
+            }
+        }
+
+        is UpdateUiState.ReadyToInstall -> {
+            Surface(
+                onClick = onOpenSheet,
+                shape = RoundedCornerShape(16.dp),
+                color = flowColors.inflowContainer.copy(alpha = 0.92f),
+                border = BorderStroke(1.2.dp, flowColors.inflow.copy(alpha = 0.6f)),
+                shadowElevation = 6.dp,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("update_ready_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(flowColors.inflow.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RestartAlt,
+                            contentDescription = null,
+                            tint = flowColors.inflow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "KasFlo v${state.release.versionName} siap dipasang",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Unduhan selesai • Ketuk untuk pasang",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = flowColors.subtleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = onInstallNow,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = flowColors.inflow,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("banner_install_restart_button")
+                    ) {
+                        Text(
+                            text = "Pasang",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        else -> Unit
     }
 }
 
@@ -394,7 +556,7 @@ private fun UpdateAvailableVisual(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Unduh & pasang langsung di aplikasi. File APK dihapus otomatis setelah selesai.",
+                text = "Unduh bisa berjalan di latar belakang sambil tetap pakai KasFlo. File APK dihapus otomatis setelah selesai.",
                 style = MaterialTheme.typography.labelSmall,
                 color = flowColors.subtleText
             )
@@ -427,7 +589,7 @@ private fun UpdateAvailableVisual(
                     .height(50.dp)
                     .testTag("start_download_update_button")
             ) {
-                Text("Unduh & Pasang", fontWeight = FontWeight.Bold)
+                Text("Unduh Pembaruan", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -436,6 +598,7 @@ private fun UpdateAvailableVisual(
 @Composable
 private fun DownloadingUpdateVisual(
     state: UpdateUiState.Downloading,
+    onMinimize: () -> Unit,
     onCancel: () -> Unit
 ) {
     val flowColors = LocalFlowColors.current
@@ -567,17 +730,120 @@ private fun DownloadingUpdateVisual(
 
         Spacer(Modifier.height(18.dp))
 
-        OutlinedButton(
-            onClick = onCancel,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, flowColors.outflow.copy(alpha = 0.5f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = flowColors.outflow),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("cancel_download_update_button")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Batalkan Unduhan")
+            OutlinedButton(
+                onClick = onCancel,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, flowColors.outflow.copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = flowColors.outflow),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .height(48.dp)
+                    .testTag("cancel_download_update_button")
+            ) {
+                Text("Batalkan", maxLines = 1)
+            }
+            Button(
+                onClick = onMinimize,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(48.dp)
+                    .testTag("minimize_download_update_button")
+            ) {
+                Text("Lanjut di Latar Belakang", fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadyToInstallVisual(
+    release: ReleaseInfo,
+    onInstallNow: () -> Unit,
+    onLater: () -> Unit
+) {
+    val flowColors = LocalFlowColors.current
+    val badgeScale = remember { Animatable(0.65f) }
+    LaunchedEffect(Unit) {
+        badgeScale.animateTo(
+            1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .scale(badgeScale.value)
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(flowColors.inflowContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.RestartAlt,
+                contentDescription = null,
+                tint = flowColors.inflow,
+                modifier = Modifier.size(40.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "KasFlo v${release.versionName} Siap Dipasang!",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Paket pembaruan sudah selesai diunduh. Saat Anda menekan tombol di bawah, aplikasi akan menutup sesaat selama pemasangan lalu muncul notifikasi untuk langsung membuka kembali KasFlo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = flowColors.subtleText,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onLater,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .height(50.dp)
+            ) {
+                Text("Nanti")
+            }
+            Button(
+                onClick = onInstallNow,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = flowColors.inflow,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .weight(1.45f)
+                    .height(50.dp)
+                    .testTag("install_and_restart_button")
+            ) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Pasang & Restart", fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
     }
 }
@@ -767,6 +1033,7 @@ private fun InstallingUpdateVisual(
 @Composable
 private fun CompletedUpdateVisual(
     message: String,
+    onRestartApp: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val flowColors = LocalFlowColors.current
@@ -816,14 +1083,35 @@ private fun CompletedUpdateVisual(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = onDismiss,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Tutup")
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(0.85f)
+                    .height(48.dp)
+            ) {
+                Text("Tutup")
+            }
+            Button(
+                onClick = onRestartApp,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = flowColors.inflow,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(48.dp)
+                    .testTag("restart_app_button")
+            ) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Restart Aplikasi", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

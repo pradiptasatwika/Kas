@@ -1,6 +1,9 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -8,20 +11,29 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -31,6 +43,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +56,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -68,6 +82,7 @@ import com.example.data.local.FlowType
 import com.example.data.local.InOutFlowDatabase
 import com.example.data.local.ReceiptStorage
 import com.example.data.local.TransactionEntity
+import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.data.repository.InOutFlowRepository
 import com.example.data.update.InAppUpdateManager
 import com.example.domain.TransactionWithDetails
@@ -80,6 +95,8 @@ import com.example.ui.components.ProvideSpotlightRegistry
 import com.example.ui.components.SpotlightTargetId
 import com.example.ui.components.SpotlightTutorialOverlay
 import com.example.ui.components.TransactionDetailSheet
+import com.example.ui.components.UpdateStatusBanner
+import com.example.ui.components.UpdateUiState
 import com.example.ui.components.spotlightTarget
 import com.example.ui.screens.BookFormDialog
 import com.example.ui.screens.BooksAndCategoriesScreen
@@ -87,6 +104,7 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.KasFloSplashScreen
 import com.example.ui.screens.QuickAddTransactionSheet
+import com.example.ui.screens.ReceiptScannerDialog
 import com.example.ui.screens.SettingsDataScreen
 import com.example.ui.theme.InOutFlowTheme
 import com.example.widget.KasFloWidgetProvider
@@ -227,6 +245,12 @@ private fun KasFloAppRoot(
         viewModel.resumeInstallAfterPermissionResult()
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Optional permission for the post-update reopen notification; download runs regardless
+    }
+
     LaunchedEffect(Unit) {
         viewModel.installConfirmIntent.collect { confirmIntent ->
             try {
@@ -242,6 +266,8 @@ private fun KasFloAppRoot(
     var showQuickAdd by remember { mutableStateOf(false) }
     var quickAddInitialFlow by remember { mutableStateOf(FlowType.OUT) }
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
+    var quickAddPrefill by remember { mutableStateOf<ScannedTransactionPrefill?>(null) }
+    var showReceiptScanner by remember { mutableStateOf(false) }
     var inspectingTransaction by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showQuickCreateBook by remember { mutableStateOf(false) }
@@ -300,6 +326,7 @@ private fun KasFloAppRoot(
                     FloatingActionButton(
                         onClick = {
                             editingTransaction = null
+                            quickAddPrefill = null
                             quickAddInitialFlow = FlowType.OUT
                             showQuickAdd = true
                         },
@@ -315,7 +342,20 @@ private fun KasFloAppRoot(
                             contentDescription = stringResource(R.string.cd_add_transaction)
                         )
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(10.dp))
+                    SmallFloatingActionButton(
+                        onClick = { showReceiptScanner = true },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.testTag("fab_scan_receipt_rail")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DocumentScanner,
+                            contentDescription = stringResource(R.string.cd_scan_receipt)
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
                     navDestinations.forEach { dest ->
                         val selected = currentTab == dest.tab
                         val spotlightMod = when (dest.tab) {
@@ -377,26 +417,44 @@ private fun KasFloAppRoot(
                 },
                 floatingActionButton = {
                     if (!useNavigationRail) {
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                editingTransaction = null
-                                quickAddInitialFlow = FlowType.OUT
-                                showQuickAdd = true
-                            },
-                            icon = {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SmallFloatingActionButton(
+                                onClick = { showReceiptScanner = true },
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.testTag("fab_scan_receipt")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = stringResource(R.string.cd_add_transaction)
+                                    imageVector = Icons.Rounded.DocumentScanner,
+                                    contentDescription = stringResource(R.string.cd_scan_receipt)
                                 )
-                            },
-                            text = { Text("Catat") },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier
-                                .spotlightTarget(SpotlightTargetId.FAB_ADD)
-                                .testTag("fab_add_transaction")
-                        )
+                            }
+                            ExtendedFloatingActionButton(
+                                onClick = {
+                                    editingTransaction = null
+                                    quickAddPrefill = null
+                                    quickAddInitialFlow = FlowType.OUT
+                                    showQuickAdd = true
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.cd_add_transaction)
+                                    )
+                                },
+                                text = { Text("Catat") },
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier
+                                    .spotlightTarget(SpotlightTargetId.FAB_ADD)
+                                    .testTag("fab_add_transaction")
+                            )
+                        }
                     }
                 }
             ) { innerPadding ->
@@ -414,11 +472,28 @@ private fun KasFloAppRoot(
                             CircularProgressIndicator()
                         }
                     } else {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .widthIn(max = 840.dp)
                         ) {
+                            val showFloatingUpdateBanner = !showUpdateSheet &&
+                                (updateUiState is UpdateUiState.Downloading || updateUiState is UpdateUiState.ReadyToInstall)
+                            AnimatedVisibility(
+                                visible = showFloatingUpdateBanner,
+                                enter = slideInVertically { -it } + fadeIn(),
+                                exit = slideOutVertically { -it } + fadeOut()
+                            ) {
+                                UpdateStatusBanner(
+                                    state = updateUiState,
+                                    onOpenSheet = { viewModel.openAvailableUpdateSheet() },
+                                    onInstallNow = { viewModel.installDownloadedUpdate() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             when (currentTab) {
                                 AppTab.DASHBOARD -> DashboardScreen(
                                     uiState = uiState,
@@ -503,6 +578,7 @@ private fun KasFloAppRoot(
                                     onShowMessage = { viewModel.showMessage(it) }
                                 )
                             }
+                            }
                         }
                     }
                 }
@@ -511,7 +587,7 @@ private fun KasFloAppRoot(
     }
 
     // Live Spotlight Highlight Coachmark Tour directly over the UI
-    if (showSpotlightTutorial && !showQuickAdd && !showSandboxTutorial && !showUpdateSheet) {
+    if (showSpotlightTutorial && !showQuickAdd && !showReceiptScanner && !showSandboxTutorial && !showUpdateSheet) {
         SpotlightTutorialOverlay(
             registry = spotlightRegistry,
             onFinish = { viewModel.completeTutorial() },
@@ -540,6 +616,57 @@ private fun KasFloAppRoot(
     }
     }
 
+    // Offline Receipt & Handwritten Note Scanner Dialog
+    if (showReceiptScanner && uiState.activeBooks.isNotEmpty()) {
+        val activeBook = uiState.activeBook ?: uiState.activeBooks.first().book
+        ReceiptScannerDialog(
+            currency = activeBook.currency,
+            activeBookName = activeBook.name,
+            inCategories = uiState.inCategories,
+            outCategories = uiState.outCategories,
+            onImportReceipt = { uri -> viewModel.importReceiptImage(uri) },
+            onAddCategory = { name, flow, icon, color, budget ->
+                viewModel.addCategoryAndReturnId(name, flow, icon, color, budget)
+            },
+            onUpdateCategory = { viewModel.updateCategory(it) },
+            onDeleteCategory = { viewModel.deleteCategory(it) },
+            onApplyToQuickAdd = { prefill ->
+                showReceiptScanner = false
+                editingTransaction = null
+                quickAddPrefill = prefill
+                quickAddInitialFlow = prefill.flowType
+                showQuickAdd = true
+            },
+            onQuickSaveDirect = { prefill ->
+                val targetCategories = if (prefill.flowType == FlowType.IN) uiState.inCategories else uiState.outCategories
+                val resolvedCatId = prefill.categoryId?.takeIf { id -> targetCategories.any { it.id == id } }
+                    ?: targetCategories.firstOrNull()?.id
+                    ?: 0L
+                if (prefill.amount > 0L && resolvedCatId > 0L) {
+                    viewModel.saveTransaction(
+                        existingId = null,
+                        bookId = activeBook.id,
+                        categoryId = resolvedCatId,
+                        flowType = prefill.flowType,
+                        amount = prefill.amount,
+                        txDate = prefill.txDate,
+                        note = prefill.note,
+                        attachmentPath = prefill.attachmentPath,
+                        previousAttachmentPath = null
+                    )
+                    showReceiptScanner = false
+                } else {
+                    showReceiptScanner = false
+                    editingTransaction = null
+                    quickAddPrefill = prefill
+                    quickAddInitialFlow = prefill.flowType
+                    showQuickAdd = true
+                }
+            },
+            onDismiss = { showReceiptScanner = false }
+        )
+    }
+
     // Quick Add / Edit Transaction Modal Sheet
     if (showQuickAdd && uiState.activeBooks.isNotEmpty()) {
         QuickAddTransactionSheet(
@@ -549,6 +676,11 @@ private fun KasFloAppRoot(
             outCategories = uiState.outCategories,
             initialFlowType = quickAddInitialFlow,
             editingTransaction = editingTransaction,
+            scannedPrefill = quickAddPrefill,
+            onOpenReceiptScanner = {
+                showQuickAdd = false
+                showReceiptScanner = true
+            },
             onImportReceipt = { uri -> viewModel.importReceiptImage(uri) },
             onAddCategory = { name, flow, icon, color, budget ->
                 viewModel.addCategoryAndReturnId(name, flow, icon, color, budget)
@@ -571,6 +703,7 @@ private fun KasFloAppRoot(
             onDismiss = {
                 showQuickAdd = false
                 editingTransaction = null
+                quickAddPrefill = null
             }
         )
     }
@@ -622,10 +755,29 @@ private fun KasFloAppRoot(
     if (showUpdateSheet) {
         InAppUpdateSheet(
             state = updateUiState,
-            onStartDownload = { release -> viewModel.startDownloadAndInstall(release) },
+            onStartDownload = { release ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val hasNotifPerm = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!hasNotifPerm) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                viewModel.startDownloadAndInstall(release)
+            },
+            onInstallNow = { viewModel.installDownloadedUpdate() },
+            onMinimize = { viewModel.minimizeUpdateSheet() },
             onCancelDownload = { viewModel.cancelUpdateDownload() },
             onRequestInstallPermission = {
                 installPermissionLauncher.launch(viewModel.createUnknownSourcesIntent())
+            },
+            onRestartApp = {
+                val restartIntent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                }
+                context.startActivity(restartIntent)
             },
             onRetryCheck = { viewModel.checkForUpdates() },
             onDismiss = { viewModel.dismissUpdateSheet() }

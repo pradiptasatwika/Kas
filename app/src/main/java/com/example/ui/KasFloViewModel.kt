@@ -846,6 +846,11 @@ class KasFloViewModel(
     }
 
     fun checkForUpdates() {
+        val current = _updateUiState.value
+        if (current is UpdateUiState.Downloading || current is UpdateUiState.ReadyToInstall) {
+            _showUpdateSheet.value = true
+            return
+        }
         viewModelScope.launch {
             _showUpdateSheet.value = true
             _updateUiState.value = UpdateUiState.Checking
@@ -878,6 +883,11 @@ class KasFloViewModel(
     }
 
     fun openAvailableUpdateSheet() {
+        val current = _updateUiState.value
+        if (current is UpdateUiState.Downloading || current is UpdateUiState.ReadyToInstall) {
+            _showUpdateSheet.value = true
+            return
+        }
         val rel = _availableRelease.value
         if (rel != null) {
             _updateUiState.value = UpdateUiState.Available(rel)
@@ -908,7 +918,11 @@ class KasFloViewModel(
             }
             result.onSuccess { apkFile ->
                 pendingApkForInstall = release to apkFile
-                proceedToInstall(release, apkFile)
+                // Move to ReadyToInstall so user stays in control of when Android closes the app to install
+                _updateUiState.value = UpdateUiState.ReadyToInstall(release, apkFile)
+                if (!_showUpdateSheet.value) {
+                    showMessage("KasFlo v${release.versionName} selesai diunduh — ketuk 'Pasang' saat siap.")
+                }
             }.onFailure { err ->
                 if (err is CancellationException) {
                     _updateUiState.value = UpdateUiState.Idle
@@ -919,8 +933,32 @@ class KasFloViewModel(
                         message = "Unduhan gagal: ${err.localizedMessage ?: "terputus"}",
                         canRetry = true
                     )
+                    _showUpdateSheet.value = true
                 }
             }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val pending = pendingApkForInstall ?: return
+        if (!pending.second.exists()) {
+            pendingApkForInstall = null
+            _updateUiState.value = UpdateUiState.Available(pending.first)
+            _showUpdateSheet.value = true
+            showMessage("File unduhan tidak ditemukan, silakan unduh ulang.")
+            return
+        }
+        _showUpdateSheet.value = true
+        viewModelScope.launch {
+            proceedToInstall(pending.first, pending.second)
+        }
+    }
+
+    fun minimizeUpdateSheet() {
+        val current = _updateUiState.value
+        _showUpdateSheet.value = false
+        if (current is UpdateUiState.Downloading) {
+            showMessage("Mengunduh di latar belakang — Anda tetap bisa memakai KasFlo.")
         }
     }
 
@@ -975,7 +1013,12 @@ class KasFloViewModel(
 
     fun dismissUpdateSheet() {
         val current = _updateUiState.value
-        if (current is UpdateUiState.Downloading || current is UpdateUiState.Installing) return
+        if (current is UpdateUiState.Installing) return
+        // Keep Downloading or ReadyToInstall alive in the background banner when sheet is closed
+        if (current is UpdateUiState.Downloading || current is UpdateUiState.ReadyToInstall) {
+            _showUpdateSheet.value = false
+            return
+        }
         _showUpdateSheet.value = false
         if (current is UpdateUiState.PermissionRequired) {
             pendingApkForInstall = null
