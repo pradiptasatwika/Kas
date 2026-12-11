@@ -29,7 +29,10 @@ data class ReceiptLineItem(
     val selected: Boolean = true,
     val flowType: String = FlowType.OUT,
     val suggestedCategoryId: Long? = null,
-    val suggestedCategoryName: String? = null
+    val suggestedCategoryName: String? = null,
+    val quantity: Double = 1.0,
+    val unit: String = "",
+    val unitPrice: Long? = null
 )
 
 /**
@@ -48,7 +51,20 @@ data class ParsedReceiptResult(
     val detectedAmount: Long?,
     val flowType: String = FlowType.OUT,
     val detectedDateIso: String? = null,
+    val receiptTime: String = "",
     val merchantOrTitle: String = "",
+    val merchantAddress: String = "",
+    val merchantPhone: String = "",
+    val receiptNumber: String = "",
+    val receiptNumberLabel: String = "",
+    val paymentMethod: String = "",
+    val cashierOrParty: String = "",
+    val subtotalAmount: Long? = null,
+    val discountAmount: Long? = null,
+    val taxAmount: Long? = null,
+    val paidAmount: Long? = null,
+    val changeAmount: Long? = null,
+    val detectedItemCount: Int? = null,
     val suggestedNote: String = "",
     val suggestedCategoryId: Long? = null,
     val suggestedCategoryName: String? = null,

@@ -518,6 +518,14 @@ internal fun ScanReviewContent(
                     }
                 }
 
+                // 1b. Detected Receipt & Resi Details Card (Store, Address, Phone, Resi/Struk, Time, Breakdown)
+                DetectedReceiptDetailsCard(
+                    parsed = activeParsed,
+                    currency = currency,
+                    showApplyNoteAction = !isBatchMode || itemsState.isEmpty(),
+                    onApplyToNote = { detailNote -> note = detailNote }
+                )
+
                 // Mode Switcher: Simpan Banyak Item (Checklist) vs Simpan 1 Total
                 if (itemsState.isNotEmpty()) {
                     val selectedItemsCount = itemsState.count { it.selected && it.amount > 0L }
@@ -1364,6 +1372,29 @@ internal fun ScanReviewContent(
                                                     )
                                                 }
 
+                                                if (item.quantity != 1.0 || item.unit.isNotBlank() || item.unitPrice != null) {
+                                                    val qtyFormatted = ReceiptOcrParser.formatQuantity(item.quantity)
+                                                    val qtyMeta = buildString {
+                                                        append(qtyFormatted)
+                                                        if (item.unit.isNotBlank()) {
+                                                            append(' ').append(item.unit)
+                                                        } else {
+                                                            append('x')
+                                                        }
+                                                        item.unitPrice?.let { up ->
+                                                            append(" × ")
+                                                            append(FormatUtils.formatRupiah(up, currency = currency))
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = qtyMeta,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = flowColors.subtleText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+
                                                 // Clickable Flow & Per-Item Category Pill
                                                 Surface(
                                                     onClick = { categoryPickerItem = item },
@@ -1572,12 +1603,16 @@ internal fun ScanReviewContent(
                                 onClick = {
                                     val payload = batchReadyItems.map { item ->
                                         val resolvedCat = resolveCategoryForItem(item)
+                                        val qtyPrefix = if (item.quantity != 1.0 || item.unit.isNotBlank()) {
+                                            val qStr = ReceiptOcrParser.formatQuantity(item.quantity)
+                                            if (item.unit.isNotBlank()) "$qStr ${item.unit} " else "${qStr}x "
+                                        } else ""
                                         ScannedTransactionBatchItem(
                                             amount = item.amount,
                                             flowType = item.flowType,
                                             categoryId = resolvedCat?.id,
                                             txDate = txDate,
-                                            note = item.label.trim()
+                                            note = "$qtyPrefix${item.label.trim()}".trim()
                                         )
                                     }
                                     onBatchSubmit(payload)
@@ -1742,7 +1777,7 @@ internal fun ScanReviewContent(
                 editingItemTarget = null
                 showAddItemDialog = false
             },
-            onConfirm = { cleanLabel, amt, itemFlow, catId, autoMatchedId ->
+            onConfirm = { cleanLabel, amt, qty, unitText, unitPrice, itemFlow, catId, autoMatchedId ->
                 val targetCats = if (itemFlow == FlowType.IN) inCategories else outCategories
                 val resolvedCat = targetCats.firstOrNull { it.id == catId }
                 if (target != null) {
@@ -1751,6 +1786,9 @@ internal fun ScanReviewContent(
                             it.copy(
                                 label = cleanLabel,
                                 amount = amt,
+                                quantity = qty,
+                                unit = unitText,
+                                unitPrice = unitPrice,
                                 flowType = itemFlow,
                                 suggestedCategoryId = resolvedCat?.id,
                                 suggestedCategoryName = resolvedCat?.name
@@ -1767,7 +1805,10 @@ internal fun ScanReviewContent(
                         selected = true,
                         flowType = itemFlow,
                         suggestedCategoryId = resolvedCat?.id,
-                        suggestedCategoryName = resolvedCat?.name
+                        suggestedCategoryName = resolvedCat?.name,
+                        quantity = qty,
+                        unit = unitText,
+                        unitPrice = unitPrice
                     )
                     autoItemCategoryIds = autoItemCategoryIds + (createdId to autoMatchedId)
                     if (itemsState.size >= 2) isBatchMode = true

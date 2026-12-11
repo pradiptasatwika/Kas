@@ -62,15 +62,36 @@ object ReceiptOcrParser {
         "kembali", "kembalian", "change", "sisa"
     )
 
+    private val discountKeywords = listOf(
+        "diskon", "discount", "disc", "disc.", "potongan", "pot.", "pot harga",
+        "hemat", "anda hemat", "voucher", "total diskon", "total hemat", "total potongan"
+    )
+
+    private val taxKeywords = listOf(
+        "ppn", "pb1", "pajak", "tax", "service charge", "service fee", "biaya layanan"
+    )
+
+    private val itemCountKeywords = listOf(
+        "total item", "total items", "total qty", "jumlah item", "jumlah barang", "total barang"
+    )
+
+    private val shippingOrFeeKeywords = listOf(
+        "ongkir", "biaya kirim", "biaya admin", "biaya penanganan"
+    )
+
     private val nonTotalExcludeKeywords = listOf(
-        "diskon", "discount", "disc ", "disc.", "potongan", "pot.", "pot harga",
-        "hemat", "anda hemat", "voucher", "poin", "point", "ppn", "pajak", "tax",
-        "service", "biaya layanan", "biaya admin", "ongkir", "total item",
-        "total qty", "jumlah item", "total barang", "total diskon", "total hemat",
-        "total potongan", "no.", "no ", "ref", "trx", "inv", "invoice", "npwp",
-        "telp", "tlp", "phone", "hp ", "wa ", "kasir", "cashier", "member",
-        "kartu", "card", "approval", "trace", "batch", "mid", "tid", "terminal",
-        "struk"
+        "diskon", "discount", "disc", "disc.", "potongan", "pot.", "pot harga",
+        "hemat", "anda hemat", "voucher", "poin", "point", "ppn", "pb1", "pajak", "tax",
+        "service charge", "service fee", "biaya layanan", "total item", "total items",
+        "total qty", "jumlah item", "jumlah barang", "total barang", "total diskon",
+        "total hemat", "total potongan", "no.", "no:", "no ", "ref", "reff", "rrn",
+        "trx", "inv", "invoice", "npwp", "telp", "tlp", "tel.", "phone", "hp", "wa",
+        "whatsapp", "kasir", "cashier", "pelayan", "operator", "member", "kartu", "card",
+        "approval", "trace", "batch", "mid", "tid", "terminal", "struk", "nota", "bon",
+        "faktur", "resi", "no. resi", "no resi", "awb", "connote", "kode booking",
+        "booking code", "tracking", "berat", "weight", "dimensi", "alamat", "address",
+        "pengirim", "penerima", "powered by", "kritik", "saran", "terima kasih",
+        "thank you", "follow us", "instagram", "facebook", "shopee", "tokopedia"
     )
 
     private val inflowKeywords = listOf(
@@ -103,10 +124,12 @@ object ReceiptOcrParser {
 
     private val merchantNoisePrefixes = listOf(
         "struk", "nota", "kwitansi", "kuitansi", "receipt", "bukti",
-        "jl.", "jl ", "jalan ", "rt ", "rw ", "kec.", "kel.", "kota ",
-        "kab.", "telp", "tlp", "hp:", "wa:", "npwp", "tgl", "tanggal",
-        "date", "kasir", "cashier", "no.", "no:", "inv", "terima kasih",
-        "thank you", "selamat datang", "welcome", "www.", "http", "@", "ig:"
+        "resi pengiriman", "customer copy", "merchant copy", "salinan",
+        "jl.", "jln.", "jl ", "jalan ", "gang ", "gg.", "rt ", "rw ", "kec.", "kel.",
+        "kota ", "kab.", "alamat", "address", "telp", "tlp", "tel.", "hp:", "wa:",
+        "whatsapp", "npwp", "tgl", "tanggal", "date", "waktu", "jam ",
+        "kasir", "cashier", "pelayan", "no.", "no:", "inv", "ref", "resi", "awb",
+        "terima kasih", "thank you", "selamat datang", "welcome", "www.", "http", "@", "ig:"
     )
 
     private val knownBrandAliases = listOf(
@@ -122,17 +145,27 @@ object ReceiptOcrParser {
         "lotte" to "Lotte Mart",
         "familymart" to "FamilyMart",
         "lawson" to "Lawson",
+        "circle k" to "Circle K",
         "pertamina" to "SPBU Pertamina",
+        "spbu bp" to "SPBU BP",
         "shell" to "SPBU Shell",
         "kopi kenangan" to "Kopi Kenangan",
         "fore coffee" to "Fore Coffee",
         "janji jiwa" to "Janji Jiwa",
+        "kopi tuku" to "Kopi Tuku",
+        "point coffee" to "Point Coffee",
         "starbucks" to "Starbucks",
         "mixue" to "Mixue",
+        "chatime" to "Chatime",
         "mcdonald" to "McDonald's",
         "kfc" to "KFC",
         "hokben" to "HokBen",
         "solaria" to "Solaria",
+        "bakmi gm" to "Bakmi GM",
+        "mie gacoan" to "Mie Gacoan",
+        "richese" to "Richeese Factory",
+        "j.co" to "J.CO",
+        "breadtalk" to "BreadTalk",
         "kimia farma" to "Apotek Kimia Farma",
         "k-24" to "Apotek K-24",
         "apotek k24" to "Apotek K-24",
@@ -143,11 +176,30 @@ object ReceiptOcrParser {
         "indihome" to "IndiHome",
         "grabfood" to "GrabFood",
         "gofood" to "GoFood",
+        "spx express" to "SPX Express",
+        "shopee express" to "SPX Express",
         "shopee" to "Shopee",
         "tokopedia" to "Tokopedia",
+        "lazada" to "Lazada",
+        "blibli" to "Blibli",
+        "j&t express" to "J&T Express",
+        "j&t" to "J&T Express",
+        "jnt" to "J&T Express",
+        "jne express" to "JNE Express",
+        "jne" to "JNE Express",
+        "sicepat" to "SiCepat",
+        "anteraja" to "AnterAja",
+        "pos indonesia" to "Pos Indonesia",
+        "wahana" to "Wahana Express",
+        "lion parcel" to "Lion Parcel",
+        "tiki" to "TIKI",
         "gramedia" to "Gramedia",
         "mr.diy" to "MR.DIY",
         "mr diy" to "MR.DIY",
+        "ace hardware" to "ACE Hardware",
+        "azko" to "AZKO",
+        "informa" to "Informa",
+        "ikea" to "IKEA",
         "uniqlo" to "Uniqlo",
         "matahari" to "Matahari Dept Store",
         "ramayana" to "Ramayana",
@@ -343,7 +395,8 @@ object ReceiptOcrParser {
             categoryNameAliases = listOf("pakaian", "fashion", "baju", "outfit", "apparel", "busana", "sandang", "clothing", "sepatu"),
             keywords = listOf(
                 kw("kemeja", 10), kw("kaos", 10), kw("t-shirt", 10), kw("tshirt", 10), kw("celana", 10),
-                kw("jeans", 10), kw("chino", 9), kw("rok", 8), kw("dress", 9), kw("gamis", 10),
+                kw("jeans", 10), kw("chino", 9), kw("skena", 9), kw("kulot", 9), kw("cargo", 8),
+                kw("jogger", 9), kw("rok", 8), kw("dress", 9), kw("gamis", 10), kw("tunik", 9),
                 kw("jaket", 10), kw("hoodie", 10), kw("sweater", 10), kw("cardigan", 9), kw("blazer", 9),
                 kw("hijab", 10), kw("jilbab", 10), kw("kerudung", 10), kw("pashmina", 9),
                 kw("sepatu", 10), kw("sneakers", 10), kw("sandal", 9), kw("kaus kaki", 10), kw("kaos kaki", 10),
@@ -435,6 +488,7 @@ object ReceiptOcrParser {
                 kw("daging", 6), kw("tempe", 7), kw("tahu", 7), kw("tisu", 6), kw("tissue", 6),
                 kw("popok", 8), kw("diapers", 8), kw("sembako", 9), kw("supermarket", 7),
                 kw("minimarket", 6), kw("swalayan", 7), kw("pasar", 6), kw("belanja", 7),
+                kw("ongkir", 6), kw("biaya kirim", 6), kw("biaya packing", 6), kw("asuransi pengiriman", 6),
                 // Fallback weights for toiletries / clothes / drinks only when user lacks specific categories
                 kw("aqua", 4), kw("susu", 4), kw("sabun", 3), kw("shampoo", 3), kw("sampo", 3),
                 kw("baju", 2), kw("celana", 2), kw("sepatu", 2),
@@ -568,12 +622,21 @@ object ReceiptOcrParser {
         val fullLower = rawText.lowercase(Locale.ROOT)
         val detectedFlow = detectFlowType(fullLower)
         val detectedDate = extractDateIso(visualLines)
+        val receiptTime = extractReceiptTime(visualLines)
+        val merchantPhone = extractMerchantPhone(visualLines)
+        val merchantAddress = extractMerchantAddress(visualLines)
+        val (receiptNumberLabel, receiptNumber) = extractReceiptNumber(visualLines)
+        val cashierOrParty = extractCashierOrParty(visualLines)
 
-        // Pass 1: Extract scored total candidates, tendered cash, change, and itemized lines
+        // Pass 1: Extract scored total candidates, breakdown numbers, and itemized lines
         data class ScoredTotal(val label: String, val amount: Long, val score: Int, val lineIndex: Int)
         val scoredTotals = mutableListOf<ScoredTotal>()
         var cashTendered: Long? = null
         var changeAmount: Long? = null
+        var subtotalAmount: Long? = null
+        var discountAmount: Long? = null
+        var taxAmount: Long? = null
+        var detectedItemCount: Int? = null
         val rawParsedItems = mutableListOf<ReceiptLineItem>()
         val allNumbersFallback = mutableListOf<Pair<String, Long>>()
 
@@ -583,14 +646,31 @@ object ReceiptOcrParser {
             val lower = line.lowercase(Locale.ROOT)
             val amountsOnLine = extractAmountsFromLine(line)
 
+            // Capture explicit item count ("Total Item: 5", "Total Qty: 6")
+            if (itemCountKeywords.any { containsKeyword(lower, it) }) {
+                val qtyNum = Regex("(\\d{1,4})\\s*$").find(line)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("(?i)(?:item|items|qty|barang)\\s*[:=]?\\s*(\\d{1,4})").find(line)?.groupValues?.get(1)?.toIntOrNull()
+                if (qtyNum != null && qtyNum in 1..999) {
+                    detectedItemCount = qtyNum
+                }
+                i++
+                continue
+            }
+
             // Record tendered cash & change for mathematical deduction fallback
             val isChangeLine = changeKeywords.any { containsKeyword(lower, it) }
             val isCashLine = cashTenderedKeywords.any { containsKeyword(lower, it) } && !isChangeLine
 
-            if (isChangeLine && amountsOnLine.isNotEmpty()) {
-                changeAmount = amountsOnLine.last()
-                i++
-                continue
+            if (isChangeLine) {
+                if (amountsOnLine.isNotEmpty()) {
+                    changeAmount = amountsOnLine.last()
+                    i++
+                    continue
+                } else if (Regex("(?i)(?:rp\\.?|idr)?\\s*0(?:[.,]00)?\\s*$").containsMatchIn(line)) {
+                    changeAmount = 0L
+                    i++
+                    continue
+                }
             }
             if (isCashLine && amountsOnLine.isNotEmpty()) {
                 cashTendered = amountsOnLine.last()
@@ -598,16 +678,39 @@ object ReceiptOcrParser {
                 continue
             }
 
-            val isExcludedLine = nonTotalExcludeKeywords.any { containsKeyword(lower, it) }
+            // Capture discount & tax breakdown figures cleanly
+            val isDiscountLine = discountKeywords.any { containsKeyword(lower, it) }
+            if (isDiscountLine) {
+                if (amountsOnLine.isNotEmpty()) {
+                    discountAmount = (discountAmount ?: 0L) + amountsOnLine.last()
+                }
+                i++
+                continue
+            }
+            val isTaxLine = taxKeywords.any { containsKeyword(lower, it) } && !containsKeyword(lower, "npwp")
+            if (isTaxLine) {
+                if (amountsOnLine.isNotEmpty()) {
+                    taxAmount = (taxAmount ?: 0L) + amountsOnLine.last()
+                }
+                i++
+                continue
+            }
+
+            // Skip header metadata (address, phone, receipt/resi number, cashier) from item/total parsing
+            val isMetadataLine = isLikelyMetadataLine(line, lower)
+            val isExcludedLine = isMetadataLine || nonTotalExcludeKeywords.any { containsKeyword(lower, it) }
+            val isShippingOrFeeLine = shippingOrFeeKeywords.any { containsKeyword(lower, it) }
             val isSubtotalLine = subtotalKeywords.any { containsKeyword(lower, it) }
 
-            val matchedTier1 = tier1TotalKeywords.firstOrNull { containsKeyword(lower, it) }
-            val matchedTier2 = if (matchedTier1 == null && !isSubtotalLine && !isExcludedLine) {
+            val matchedTier1 = if (!isExcludedLine) {
+                tier1TotalKeywords.firstOrNull { containsKeyword(lower, it) }
+            } else null
+            val matchedTier2 = if (matchedTier1 == null && !isSubtotalLine && !isExcludedLine && !isShippingOrFeeLine) {
                 tier2TotalKeywords.firstOrNull { kw ->
                     containsKeyword(lower, kw) && isSummaryKeywordLine(line, kw, isPaymentTier = false)
                 }
             } else null
-            val matchedTier3 = if (matchedTier1 == null && matchedTier2 == null && !isSubtotalLine && !isExcludedLine) {
+            val matchedTier3 = if (matchedTier1 == null && matchedTier2 == null && !isSubtotalLine && !isExcludedLine && !isShippingOrFeeLine) {
                 tier3PaymentKeywords.firstOrNull { kw ->
                     containsKeyword(lower, kw) && isSummaryKeywordLine(line, kw, isPaymentTier = true)
                 }
@@ -621,70 +724,76 @@ object ReceiptOcrParser {
                     }
                 } else null
 
-            if (effectiveAmount != null && effectiveAmount > 0L) {
-                when {
-                    matchedTier1 != null -> {
-                        scoredTotals.add(
-                            ScoredTotal(
-                                label = prettifyLabel(matchedTier1),
-                                amount = effectiveAmount,
-                                score = 100 + if (i >= visualLines.size / 2) 5 else 0,
-                                lineIndex = i
+            when {
+                matchedTier1 != null && effectiveAmount != null && effectiveAmount > 0L -> {
+                    scoredTotals.add(
+                        ScoredTotal(
+                            label = prettifyLabel(matchedTier1),
+                            amount = effectiveAmount,
+                            score = 100 + if (i >= visualLines.size / 2) 5 else 0,
+                            lineIndex = i
+                        )
+                    )
+                    i++
+                    continue
+                }
+                matchedTier2 != null && effectiveAmount != null && effectiveAmount > 0L -> {
+                    scoredTotals.add(
+                        ScoredTotal(
+                            label = prettifyLabel(matchedTier2),
+                            amount = effectiveAmount,
+                            score = 85 + if (i >= visualLines.size / 2) 5 else 0,
+                            lineIndex = i
+                        )
+                    )
+                    i++
+                    continue
+                }
+                matchedTier3 != null && effectiveAmount != null && effectiveAmount > 0L -> {
+                    scoredTotals.add(
+                        ScoredTotal(
+                            label = prettifyLabel(matchedTier3),
+                            amount = effectiveAmount,
+                            score = 68,
+                            lineIndex = i
+                        )
+                    )
+                    i++
+                    continue
+                }
+                isSubtotalLine && effectiveAmount != null && effectiveAmount > 0L -> {
+                    if (subtotalAmount == null) subtotalAmount = effectiveAmount
+                    scoredTotals.add(
+                        ScoredTotal(
+                            label = "Subtotal",
+                            amount = effectiveAmount,
+                            score = 52,
+                            lineIndex = i
+                        )
+                    )
+                    i++
+                    continue
+                }
+                !isExcludedLine -> {
+                    val singleLineItem = parseSingleLineItem(line)
+                    if (singleLineItem != null) {
+                        rawParsedItems.add(
+                            ReceiptLineItem(
+                                id = rawParsedItems.size + 1,
+                                label = singleLineItem.label,
+                                amount = singleLineItem.amount,
+                                selected = true,
+                                quantity = singleLineItem.quantity,
+                                unit = singleLineItem.unit,
+                                unitPrice = singleLineItem.unitPrice
                             )
                         )
-                    }
-                    matchedTier2 != null -> {
-                        scoredTotals.add(
-                            ScoredTotal(
-                                label = prettifyLabel(matchedTier2),
-                                amount = effectiveAmount,
-                                score = 85 + if (i >= visualLines.size / 2) 5 else 0,
-                                lineIndex = i
-                            )
-                        )
-                    }
-                    matchedTier3 != null -> {
-                        scoredTotals.add(
-                            ScoredTotal(
-                                label = prettifyLabel(matchedTier3),
-                                amount = effectiveAmount,
-                                score = 68,
-                                lineIndex = i
-                            )
-                        )
-                    }
-                    isSubtotalLine -> {
-                        scoredTotals.add(
-                            ScoredTotal(
-                                label = "Subtotal",
-                                amount = effectiveAmount,
-                                score = 52,
-                                lineIndex = i
-                            )
-                        )
-                    }
-                    !isExcludedLine -> {
-                        // Candidate itemized product or handwritten note line
-                        val itemAmount = amountsOnLine.lastOrNull()
-                        if (itemAmount != null && itemAmount > 0L) {
-                            val itemLabel = extractItemLabel(line)
-                            if (itemLabel.isNotBlank()) {
-                                rawParsedItems.add(
-                                    ReceiptLineItem(
-                                        id = rawParsedItems.size + 1,
-                                        label = itemLabel,
-                                        amount = itemAmount,
-                                        selected = true
-                                    )
-                                )
-                            } else {
-                                allNumbersFallback.add("Nominal" to itemAmount)
-                            }
-                        }
+                        i++
+                        continue
+                    } else if (amountsOnLine.isNotEmpty()) {
+                        allNumbersFallback.add("Nominal" to amountsOnLine.last())
                     }
                 }
-                i++
-                continue
             }
 
             // Support two-line wrapped thermal items:
@@ -694,21 +803,25 @@ object ReceiptOcrParser {
             if (amountsOnLine.isEmpty() && nextLine != null && !isExcludedLine && !isSubtotalLine) {
                 val wrappedLabel = extractWrappedCandidateLabel(line)
                 val nextLower = nextLine.lowercase(Locale.ROOT)
-                val nextIsSummaryOrExcluded = nonTotalExcludeKeywords.any { containsKeyword(nextLower, it) } ||
+                val nextIsSummaryOrExcluded = isLikelyMetadataLine(nextLine, nextLower) ||
+                    nonTotalExcludeKeywords.any { containsKeyword(nextLower, it) } ||
                     subtotalKeywords.any { containsKeyword(nextLower, it) } ||
                     changeKeywords.any { containsKeyword(nextLower, it) } ||
                     cashTenderedKeywords.any { containsKeyword(nextLower, it) } ||
                     tier1TotalKeywords.any { containsKeyword(nextLower, it) } ||
                     tier2TotalKeywords.any { kw -> containsKeyword(nextLower, kw) && isSummaryKeywordLine(nextLine, kw, isPaymentTier = false) }
                 if (wrappedLabel.isNotBlank() && !nextIsSummaryOrExcluded && isStandaloneOrQtyPriceLine(nextLine)) {
-                    val nextAmount = extractAmountsFromLine(nextLine).lastOrNull()
-                    if (nextAmount != null && nextAmount > 0L) {
+                    val qtyPrice = parseQtyPriceFromWrappedNextLine(nextLine)
+                    if (qtyPrice != null && qtyPrice.amount > 0L) {
                         rawParsedItems.add(
                             ReceiptLineItem(
                                 id = rawParsedItems.size + 1,
                                 label = wrappedLabel,
-                                amount = nextAmount,
-                                selected = true
+                                amount = qtyPrice.amount,
+                                selected = true,
+                                quantity = qtyPrice.quantity,
+                                unit = qtyPrice.unit,
+                                unitPrice = qtyPrice.unitPrice
                             )
                         )
                         i += 2
@@ -801,6 +914,12 @@ object ReceiptOcrParser {
 
         val bestAmount = sortedTotals.firstOrNull()?.amount
         val merchant = extractMerchantName(visualLines, isHandwrittenListLikely)
+        val paymentMethod = extractPaymentMethod(visualLines, hasCash = cashTendered != null)
+        val resolvedItemCount = detectedItemCount ?: if (rawParsedItems.isNotEmpty()) {
+            rawParsedItems.sumOf { item ->
+                if (item.quantity >= 1.0 && item.quantity % 1.0 == 0.0) item.quantity.toInt() else 1
+            }
+        } else null
         val suggestedNote = buildSuggestedNote(merchant, rawParsedItems, isHandwrittenListLikely)
 
         val targetCategories = if (detectedFlow == FlowType.IN) inCategories else outCategories
@@ -836,7 +955,20 @@ object ReceiptOcrParser {
             detectedAmount = bestAmount,
             flowType = detectedFlow,
             detectedDateIso = detectedDate,
+            receiptTime = receiptTime,
             merchantOrTitle = merchant,
+            merchantAddress = merchantAddress,
+            merchantPhone = merchantPhone,
+            receiptNumber = receiptNumber,
+            receiptNumberLabel = receiptNumberLabel,
+            paymentMethod = paymentMethod,
+            cashierOrParty = cashierOrParty,
+            subtotalAmount = subtotalAmount,
+            discountAmount = discountAmount,
+            taxAmount = taxAmount,
+            paidAmount = cashTendered,
+            changeAmount = changeAmount,
+            detectedItemCount = resolvedItemCount,
             suggestedNote = suggestedNote,
             suggestedCategoryId = matchedCategory?.id,
             suggestedCategoryName = matchedCategory?.name,
@@ -857,8 +989,10 @@ object ReceiptOcrParser {
     fun extractAmountsFromLine(rawLine: String): List<Long> {
         if (rawLine.isBlank()) return emptyList()
 
-        // Strip dates, times, phone numbers, and percentages before scanning money tokens
+        // Strip URLs, dates, times, phone numbers, and percentages before scanning money tokens
         var cleaned = rawLine
+            // Remove URLs/domains like olshopin.com/f/2588479 or www.kasirpintar.co.id
+            .replace(Regex("(?i)(?:https?://\\S+|www\\.\\S+|\\b[a-z0-9][a-z0-9\\-]{1,30}\\.(?:com|co\\.id|id|net|org|io)(?:/\\S*)?)"), " ")
             // Remove ISO or slash/dash dates like 12/03/2026, 2026-03-12, 12.03.26
             .replace(Regex("\\b\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}\\b"), " ")
             .replace(Regex("\\b\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}\\b"), " ")
@@ -999,6 +1133,249 @@ object ReceiptOcrParser {
         return value.takeIf { it in minVal..5_000_000_000L }
     }
 
+    private data class ParsedItemCandidate(
+        val label: String,
+        val quantity: Double,
+        val unit: String,
+        val unitPrice: Long?,
+        val amount: Long
+    )
+
+    private val qtyUnitPattern =
+        "pcs|pc|pack|pck|btl|botol|gls|gelas|cup|porsi|prs|mangkok|piring|box|dus|kg|gr|gram|ltr|liter|bks|bungkus|sachet|sct|strip|bh|buah|unit|lbr|lembar|lusin"
+
+    private val nonQtyFollowingWords = setOf(
+        "jam", "menit", "hari", "bulan", "tahun", "detik", "second",
+        "rb", "ribu", "k", "jt", "juta", "persen", "orang", "org",
+        "jan", "feb", "mar", "apr", "mei", "jun", "jul", "agu", "agt", "sep", "okt", "nov", "nop", "des"
+    )
+
+    private val indonesianCityTokens = listOf(
+        "jakarta", "bandung", "surabaya", "medan", "semarang", "yogyakarta", "jogja",
+        "makassar", "denpasar", "bali", "tangerang", "bekasi", "depok", "bogor",
+        "malang", "solo", "surakarta", "palembang", "balikpapan", "batam",
+        "pekanbaru", "padang", "lampung", "sidoarjo", "gresik", "banten",
+        "sleman", "bantul", "cikarang", "karawang", "cirebon", "pontianak",
+        "banjarmasin", "samarinda", "manado", "mataram"
+    )
+
+    private fun parseQtyPriceFromWrappedNextLine(nextLine: String): ParsedItemCandidate? {
+        val amounts = extractAmountsFromLine(nextLine)
+        val multiplierMatch = Regex(
+            "(?i)(?:^|\\s)(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*($qtyUnitPattern)?\\s*(?:[xX*]\\s*@?|@)\\s*(?:rp\\.?\\s*|idr\\s*)?([0-9oOlI][0-9oOlI.,]{1,12}|\\d{1,4}(?:[.,]\\d{1,2})?\\s*(?:rb|ribu|k|jt|juta))\\b"
+        ).find(nextLine)
+
+        if (multiplierMatch != null) {
+            val qty = multiplierMatch.groupValues[1].replace(',', '.').toDoubleOrNull()
+                ?.takeIf { it > 0.0 && it <= 999.0 } ?: 1.0
+            val unit = multiplierMatch.groupValues[2].lowercase(Locale.ROOT)
+            val unitPrice = extractAmountsFromLine(multiplierMatch.groupValues[3]).firstOrNull()
+            val afterText = nextLine.substring((multiplierMatch.range.last + 1).coerceAtMost(nextLine.length))
+            val afterAmount = extractAmountsFromLine(afterText).lastOrNull()
+            val total = afterAmount ?: unitPrice?.let { (it * qty).roundToLong() } ?: amounts.lastOrNull() ?: return null
+            return ParsedItemCandidate(
+                label = "",
+                quantity = qty,
+                unit = unit,
+                unitPrice = unitPrice ?: if (qty > 1.0 && total % qty.roundToLong().coerceAtLeast(1L) == 0L) {
+                    total / qty.roundToLong()
+                } else null,
+                amount = total
+            )
+        }
+
+        // Pattern like "2 PCS  3.500  7.000" or "2  3.500  7.000"
+        val leadingQtyMatch = Regex("(?i)^\\s*(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*($qtyUnitPattern)?\\b").find(nextLine)
+        if (leadingQtyMatch != null && amounts.isNotEmpty()) {
+            val qty = leadingQtyMatch.groupValues[1].replace(',', '.').toDoubleOrNull()
+                ?.takeIf { it > 0.0 && it <= 99.0 }
+            val unit = leadingQtyMatch.groupValues[2].lowercase(Locale.ROOT)
+            if (qty != null && (amounts.size >= 2 || unit.isNotBlank())) {
+                val total = amounts.last()
+                val unitPrice = if (amounts.size >= 2) amounts[amounts.size - 2] else {
+                    if (qty > 1.0 && total % qty.roundToLong().coerceAtLeast(1L) == 0L) total / qty.roundToLong() else null
+                }
+                return ParsedItemCandidate("", qty, unit, unitPrice, total)
+            }
+        }
+
+        val amount = amounts.lastOrNull() ?: return null
+        return ParsedItemCandidate("", 1.0, "", null, amount)
+    }
+
+    private fun parseSingleLineItem(line: String): ParsedItemCandidate? {
+        val amounts = extractAmountsFromLine(line)
+
+        // Case 1: Inline multiplier like "AQUA 600ML  2 x 3.500  7.000" or "KOPI SUSU 2 x 18.000"
+        val multiplierMatch = Regex(
+            "(?i)(?:^|\\s)(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*($qtyUnitPattern)?\\s*(?:[xX*]\\s*@?|@)\\s*(?:rp\\.?\\s*|idr\\s*)?([0-9oOlI][0-9oOlI.,]{1,12}|\\d{1,4}(?:[.,]\\d{1,2})?\\s*(?:rb|ribu|k|jt|juta))\\b"
+        ).find(line)
+
+        if (multiplierMatch != null) {
+            val qty = multiplierMatch.groupValues[1].replace(',', '.').toDoubleOrNull()
+                ?.takeIf { it > 0.0 && it <= 999.0 } ?: 1.0
+            val unit = multiplierMatch.groupValues[2].lowercase(Locale.ROOT)
+            val unitPrice = extractAmountsFromLine(multiplierMatch.groupValues[3]).firstOrNull()
+            val afterText = line.substring((multiplierMatch.range.last + 1).coerceAtMost(line.length))
+            val afterAmounts = extractAmountsFromLine(afterText)
+            val total = afterAmounts.lastOrNull()
+                ?: unitPrice?.let { (it * qty).roundToLong() }
+                ?: amounts.lastOrNull()
+
+            if (total != null && total > 0L) {
+                val withoutMultiplier = buildString {
+                    append(line.substring(0, multiplierMatch.range.first))
+                    append(' ')
+                    append(afterText)
+                }
+                val cleanLabel = extractItemLabel(withoutMultiplier)
+                if (cleanLabel.isNotBlank()) {
+                    return ParsedItemCandidate(
+                        label = cleanLabel,
+                        quantity = qty,
+                        unit = unit,
+                        unitPrice = unitPrice ?: if (qty > 1.0 && total % qty.roundToLong().coerceAtLeast(1L) == 0L) {
+                            total / qty.roundToLong()
+                        } else null,
+                        amount = total
+                    )
+                }
+            }
+        }
+
+        if (amounts.isEmpty()) return null
+        val total = amounts.last()
+        if (total <= 0L) return null
+
+        // Case 2: Leading quantity on resto/handwritten lines ("2x Nasi Goreng 56.000", "3 btl Teh Pucuk 12rb", "3 Es Teh 18.000")
+        val trimmed = line.trim()
+        val isBullet = Regex("^\\d{1,2}[.)]\\s+").containsMatchIn(trimmed)
+        if (!isBullet) {
+            val explicitLeadQty = Regex("(?i)^(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*[xX*]\\s+([A-Za-z].+)$").find(trimmed)
+                ?: Regex("(?i)^(\\d{1,2})\\s+($qtyUnitPattern)\\s+([A-Za-z].+)$").find(trimmed)
+            if (explicitLeadQty != null) {
+                val qty = explicitLeadQty.groupValues[1].replace(',', '.').toDoubleOrNull()
+                    ?.takeIf { it > 0.0 && it <= 999.0 } ?: 1.0
+                val unit = if (explicitLeadQty.groupValues.size >= 4) explicitLeadQty.groupValues[2].lowercase(Locale.ROOT) else ""
+                val restLine = explicitLeadQty.groupValues.last()
+                val label = extractItemLabel(restLine)
+                if (label.isNotBlank()) {
+                    val unitPrice = if (amounts.size >= 2 && abs(amounts[amounts.size - 2] * qty - total) <= 10.0) {
+                        amounts[amounts.size - 2]
+                    } else if (qty > 1.0 && total % qty.roundToLong().coerceAtLeast(1L) == 0L) {
+                        total / qty.roundToLong()
+                    } else null
+                    return ParsedItemCandidate(label, qty, unit, unitPrice, total)
+                }
+            }
+
+            val bareLeadQty = Regex("^(\\d{1,2})\\s+([A-Za-z].+)$").find(trimmed)
+            if (bareLeadQty != null) {
+                val qtyInt = bareLeadQty.groupValues[1].toIntOrNull()
+                val restLine = bareLeadQty.groupValues[2]
+                val firstWord = restLine.lowercase(Locale.ROOT).split(Regex("[^a-z0-9]+")).firstOrNull().orEmpty()
+                if (qtyInt != null && qtyInt in 1..50 && firstWord !in nonQtyFollowingWords) {
+                    val label = extractItemLabel(restLine)
+                    if (label.isNotBlank()) {
+                        val qty = qtyInt.toDouble()
+                        val unitPrice = if (amounts.size >= 2 && abs(amounts[amounts.size - 2] * qty - total) <= 10.0) {
+                            amounts[amounts.size - 2]
+                        } else if (qtyInt > 1 && total % qtyInt == 0L) {
+                            total / qtyInt
+                        } else null
+                        return ParsedItemCandidate(label, qty, "", unitPrice, total)
+                    }
+                }
+            }
+        }
+
+        // Case 3: Tabular POS columns ("NASI GORENG   2   28.000   56.000" or "PLASTIK CUSTOMER J 1 500 500")
+        var lineWithoutAmounts = line
+        for (amt in amounts) {
+            val amtToken = amt.toString()
+            lineWithoutAmounts = lineWithoutAmounts.replace(
+                Regex("(?i)\\b(?:rp\\.?|idr)?\\s*${Regex.escape(amtToken)}\\b"),
+                " "
+            )
+        }
+        var label = extractItemLabel(lineWithoutAmounts)
+        if (label.isBlank()) return null
+
+        if (amounts.size >= 2) {
+            val candidateUnitPrice = amounts[amounts.size - 2]
+            val trailingQtyMatch = Regex("\\s+(\\d{1,2})$").find(label)
+            val qty = trailingQtyMatch?.groupValues?.get(1)?.toDoubleOrNull()
+            if (qty != null && qty >= 1.0 && abs(candidateUnitPrice * qty - total) <= 10.0) {
+                label = label.substring(0, trailingQtyMatch.range.first).trim()
+                if (label.isNotBlank()) {
+                    return ParsedItemCandidate(label, qty, "", candidateUnitPrice, total)
+                }
+            }
+        } else {
+            val tabularTailQty = Regex("^(.*\\S)\\s{2,}(\\d{1,2})\\s+[0-9oOlI.,]+(?:,-)?\\s*$").find(trimmed)
+                ?: Regex("^(.*\\S)\\s+(\\d{1,2})\\s{2,}(?:rp\\.?|idr)?\\s*[0-9oOlI.,]+(?:,-)?\\s*$", RegexOption.IGNORE_CASE).find(trimmed)
+            if (tabularTailQty != null) {
+                val qtyInt = tabularTailQty.groupValues[2].toIntOrNull()
+                val cleanLabel = extractItemLabel(tabularTailQty.groupValues[1])
+                val lastWord = cleanLabel.lowercase(Locale.ROOT).split(Regex("\\s+")).lastOrNull().orEmpty()
+                if (qtyInt != null && qtyInt in 1..99 && cleanLabel.isNotBlank() &&
+                    lastWord !in setOf("no", "tipe", "seri", "gen", "size", "ukuran", "lantai", "lt", "blok", "level")
+                ) {
+                    val unitPrice = if (qtyInt > 1 && total % qtyInt == 0L) total / qtyInt else null
+                    return ParsedItemCandidate(cleanLabel, qtyInt.toDouble(), "", unitPrice, total)
+                }
+            }
+        }
+
+        return ParsedItemCandidate(
+            label = label,
+            quantity = 1.0,
+            unit = "",
+            unitPrice = null,
+            amount = total
+        )
+    }
+
+    private fun isLikelyAddressLine(line: String): Boolean {
+        val trimmed = line.trim()
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (Regex("^(?i)(?:alamat|address|addr|lokasi)\\s*[:.]").containsMatchIn(trimmed)) return true
+        val hasStreetPrefix = Regex("(?i)\\b(?:jl\\.?|jln\\.?|jalan|gang|gg\\.?|komp\\.?|komplek|perum\\.?|ruko|rukan|kav\\.?|plaza|gedung|kec\\.?|kel\\.?|kab\\.?|rt\\.?\\s*\\d+|rw\\.?\\s*\\d+)\\b").containsMatchIn(lower)
+        if (hasStreetPrefix) return true
+        val hasCity = indonesianCityTokens.any { containsKeyword(lower, it) }
+        val hasPostalAndCity = hasCity && Regex("\\b[1-9]\\d{4}\\b").containsMatchIn(lower)
+        if (hasPostalAndCity) return true
+        // Support short numbered header addresses like "105, SOLO" or "NO. 12, BANDUNG" without mistaking priced items
+        if (hasCity && (trimmed.contains(',') || Regex("^\\s*(?:no\\.?\\s*)?\\d{1,4}\\b").containsMatchIn(lower))) {
+            val noPostal = trimmed.replace(Regex("\\b[1-9]\\d{4}\\b"), " ")
+            if (extractAmountsFromLine(noPostal).isEmpty() && Regex("\\b\\d{1,4}\\b").containsMatchIn(lower)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isLikelyPhoneLine(line: String): Boolean {
+        val lower = line.lowercase(Locale.ROOT)
+        if (Regex("(?i)\\b(?:telp\\.?|tlp\\.?|tel\\.?|phone|ph\\.?|hp|wa|whatsapp|call\\s*center|hotline|fax)\\b").containsMatchIn(lower)) {
+            return line.count { it.isDigit() } >= 5
+        }
+        return Regex("^\\s*(?:\\+62|62|08|02\\d|03\\d|\\(0\\d{2,3}\\))[\\d\\s\\-().]{6,16}\\s*$").matches(line)
+    }
+
+    private fun isLikelyReceiptNumberLine(line: String): Boolean {
+        return extractReceiptNumber(listOf(line)).second.isNotBlank()
+    }
+
+    private fun isLikelyMetadataLine(line: String, lower: String): Boolean {
+        if (isLikelyAddressLine(line) || isLikelyPhoneLine(line) || isLikelyReceiptNumberLine(line)) return true
+        if (Regex("(?i)(?:https?://|www\\.|\\.(?:com|co\\.id|net|org|io)/?)").containsMatchIn(lower)) return true
+        if (Regex("(?i)^(?:tgl|tanggal|date|waktu|jam|kasir|ksr|cashier|pelayan|pengirim|penerima|npwp)\\b\\s*[:.]?").containsMatchIn(lower)) {
+            return true
+        }
+        return false
+    }
+
     private fun isStandaloneAmountLine(line: String): Boolean {
         val amounts = extractAmountsFromLine(line)
         if (amounts.isEmpty()) return false
@@ -1015,7 +1392,7 @@ object ReceiptOcrParser {
             .replace(Regex("(?i)(?:rp\\.?|idr)\\s*[0-9oOlI.,]+(?:,-)?"), " ")
             .replace(Regex("(?i)\\b\\d{1,4}(?:[.,]\\d{1,2})?\\s*(?:rb|ribu|k|jt|juta)\\b"), " ")
             .replace(Regex("\\b\\d{1,3}\\s*[xX*]\\s*@?"), " ")
-            .replace(Regex("\\b(pcs|pc|pack|botol|btl|kg|gr|g|ltr|l|unit|buah|bks|sachet|qty)\\b"), " ")
+            .replace(Regex("\\b($qtyUnitPattern|qty)\\b"), " ")
             .replace(Regex("[0-9.,=@:*\\-\\s]+"), "")
         return stripped.length <= 2
     }
@@ -1040,7 +1417,7 @@ object ReceiptOcrParser {
         if (matchedKeyword == "tagihan" || matchedKeyword == "nominal") {
             return extraWords.isEmpty()
         }
-        return extraWords.isEmpty() || extraWords.all { it in setOf("item", "items", "pcs", "qty", "hari", "ini", "semua") }
+        return extraWords.isEmpty() || extraWords.all { it in setOf("item", "items", "pcs", "qty", "hari", "ini", "semua", "ongkir", "pesanan", "biaya") }
     }
 
     private fun extractWrappedCandidateLabel(line: String): String {
@@ -1048,6 +1425,7 @@ object ReceiptOcrParser {
         if (trimmed.length !in 3..46) return ""
         val lower = trimmed.lowercase(Locale.ROOT)
         if (merchantNoisePrefixes.any { lower.startsWith(it) }) return ""
+        if (isLikelyMetadataLine(trimmed, lower)) return ""
         if (nonTotalExcludeKeywords.any { containsKeyword(lower, it) }) return ""
         if (lower.startsWith("pt.") || lower.startsWith("pt ") || lower.startsWith("cv.") || lower.startsWith("cv ")) return ""
         if (knownBrandAliases.any { (needle, brand) -> lower == needle || lower == brand.lowercase(Locale.ROOT) }) return ""
@@ -1084,9 +1462,10 @@ object ReceiptOcrParser {
         if (letters < 2) return ""
         val lower = label.lowercase(Locale.ROOT)
         if (merchantNoisePrefixes.any { lower.startsWith(it) }) return ""
+        if (isLikelyAddressLine(label) || isLikelyPhoneLine(label)) return ""
         if (nonTotalExcludeKeywords.any { containsKeyword(lower, it) }) return ""
 
-        return label.take(40)
+        return label.take(45)
     }
 
     /**
@@ -1128,6 +1507,216 @@ object ReceiptOcrParser {
         return null
     }
 
+    private fun extractReceiptTime(lines: List<String>): String {
+        val timeRegex = Regex("\\b([01]?\\d|2[0-3]):([0-5]\\d)(?::([0-5]\\d))?\\b")
+        for (line in lines) {
+            val match = timeRegex.find(line) ?: continue
+            val hh = match.groupValues[1].padStart(2, '0')
+            val mm = match.groupValues[2]
+            return "$hh:$mm"
+        }
+        return ""
+    }
+
+    private fun extractMerchantAddress(lines: List<String>): String {
+        fun hasMonetaryAmountIgnoringPostal(text: String): Boolean {
+            val stripped = text
+                .replace(Regex("\\b[1-9]\\d{4}\\b"), " ")
+                .replace(Regex("(?i)\\b(?:no\\.?|km\\.?|rt\\.?|rw\\.?)\\s*\\d+"), " ")
+            return extractAmountsFromLine(stripped).isNotEmpty()
+        }
+
+        val headerLimit = min(lines.size, 14)
+        for (idx in 0 until headerLimit) {
+            val raw = lines[idx].trim()
+            val cleanedFirst = raw
+                .replace(Regex("(?i)^(?:alamat|address|addr|lokasi)\\s*[:.]\\s*"), "")
+                .replace(Regex("(?i)\\s+(?:telp\\.?|tlp\\.?|phone|hp|wa|npwp)\\b.*$"), "")
+                .trim(' ', ',', '-', '|')
+
+            if (isLikelyAddressLine(raw) && cleanedFirst.length >= 6 && !hasMonetaryAmountIgnoringPostal(cleanedFirst)) {
+                val parts = mutableListOf(toCleanTitleCase(cleanedFirst))
+                // Check next line for city / postal code continuation (e.g. "Bandung 40111" or "Jakarta Selatan 12930")
+                val nextRaw = lines.getOrNull(idx + 1)?.trim()
+                if (!nextRaw.isNullOrBlank() &&
+                    !isLikelyPhoneLine(nextRaw) &&
+                    !isLikelyReceiptNumberLine(nextRaw) &&
+                    !hasMonetaryAmountIgnoringPostal(nextRaw)
+                ) {
+                    val nextLower = nextRaw.lowercase(Locale.ROOT)
+                    val looksLikeContinuation = indonesianCityTokens.any { containsKeyword(nextLower, it) } ||
+                        Regex("\\b[1-9]\\d{4}\\b").containsMatchIn(nextLower) ||
+                        Regex("(?i)\\b(?:kec\\.?|kel\\.?|kab\\.?|kota|prov\\.?)\\b").containsMatchIn(nextLower)
+                    if (looksLikeContinuation) {
+                        val cleanedSecond = nextRaw
+                            .replace(Regex("(?i)\\s+(?:telp\\.?|tlp\\.?|phone|hp|wa|npwp)\\b.*$"), "")
+                            .trim(' ', ',', '-', '|')
+                        if (cleanedSecond.length >= 4) {
+                            parts.add(toCleanTitleCase(cleanedSecond))
+                        }
+                    }
+                }
+                return parts.joinToString(", ").take(110)
+            }
+        }
+        return ""
+    }
+
+    private fun extractMerchantPhone(lines: List<String>): String {
+        val labeledRegex = Regex(
+            "(?i)\\b(?:telp\\.?|tlp\\.?|tel\\.?|phone|ph\\.?|hp|wa|whatsapp|call\\s*center|hotline|cs|hub(?:ungi)?)\\b\\s*[:.]?\\s*([+(]?\\d[\\d\\s\\-().]{4,18}\\d)"
+        )
+        for (line in lines) {
+            val m = labeledRegex.find(line) ?: continue
+            val candidate = m.groupValues[1].trim().replace(Regex("\\s+"), " ")
+            val digits = candidate.count { it.isDigit() }
+            if (digits in 5..15) return candidate
+        }
+
+        val mobileOrLandlineRegex = Regex(
+            "(?:\\+62|62|0)8\\d{1,3}[\\s\\-]?\\d{3,4}[\\s\\-]?\\d{3,5}|(?:\\(0\\d{2,3}\\)|0(?:2[124]|3[14]|61|7\\d|4\\d|5\\d))[\\s\\-]?\\d{3,4}[\\s\\-]?\\d{3,4}"
+        )
+        for (line in lines) {
+            // Avoid accidentally pulling digits from a labeled Resi / Ref line
+            if (isLikelyReceiptNumberLine(line)) continue
+            val m = mobileOrLandlineRegex.find(line) ?: continue
+            val candidate = m.value.trim().replace(Regex("\\s+"), " ")
+            val digits = candidate.count { it.isDigit() }
+            if (digits in 8..14) return candidate
+        }
+        return ""
+    }
+
+    fun extractReceiptNumber(lines: List<String>): Pair<String, String> {
+        val resiRegex = Regex(
+            "(?i)\\b(no\\.?\\s*resi|resi|no\\.?\\s*awb|awb|airway\\s*bill|connote|no\\.?\\s*connote|tracking(?:\\s*(?:no|id|number))?|kode\\s*booking)\\b\\s*[:#.]?\\s*([A-Z0-9][A-Z0-9\\-/_.]{4,28})"
+        )
+        val strukRegex = Regex(
+            "(?i)\\b(no\\.?\\s*(?:struk|nota|bon|faktur|invoice|inv|order|pesanan|transaksi|trx|bill|receipt|kuitansi|kwitansi)|invoice(?:\\s*no)?|order\\s*id|trx\\s*id|receipt\\s*no|id\\s*transaksi|kode\\s*transaksi)\\b\\s*[:#.]?\\s*([A-Z0-9][A-Z0-9\\-/_.]{2,28})"
+        )
+        val refRegex = Regex(
+            "(?i)\\b(no\\.?\\s*ref(?:erensi)?|ref(?:erence)?|reff|rrn|approval(?:\\s*code)?|auth\\s*code)\\b\\s*[:#.]?\\s*([A-Z0-9][A-Z0-9\\-/_.]{3,28})"
+        )
+
+        fun normalizeCode(raw: String): String? {
+            val cleaned = raw.trim('.', ',', ';', ':')
+            if (cleaned.length < 3) return null
+            if (cleaned.count { it.isDigit() } < 2) return null
+            return cleaned
+        }
+
+        // Priority 1: Explicit Resi / AWB
+        for (idx in lines.indices) {
+            val line = lines[idx]
+            resiRegex.find(line)?.let { m ->
+                normalizeCode(m.groupValues[2])?.let { code ->
+                    return "No. Resi" to code
+                }
+            }
+            if (Regex("(?i)\\b(?:no\\.?\\s*resi|no\\.?\\s*awb|resi|awb)\\s*[:#.]?\\s*$").containsMatchIn(line)) {
+                lines.getOrNull(idx + 1)?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.let { nextToken ->
+                    normalizeCode(nextToken)?.let { code -> return "No. Resi" to code }
+                }
+            }
+        }
+
+        // Priority 2: Explicit Invoice / Struk / Nota / Order / Trx
+        for (idx in lines.indices) {
+            val line = lines[idx]
+            strukRegex.find(line)?.let { m ->
+                normalizeCode(m.groupValues[2])?.let { code ->
+                    val rawLbl = m.groupValues[1].lowercase(Locale.ROOT)
+                    val prettyLbl = when {
+                        rawLbl.contains("invoice") || rawLbl.contains("inv") -> "No. Invoice"
+                        rawLbl.contains("order") || rawLbl.contains("pesanan") -> "No. Order"
+                        rawLbl.contains("nota") -> "No. Nota"
+                        rawLbl.contains("faktur") -> "No. Faktur"
+                        rawLbl.contains("trx") || rawLbl.contains("transaksi") -> "ID Transaksi"
+                        else -> "No. Struk"
+                    }
+                    return prettyLbl to code
+                }
+            }
+        }
+
+        // Priority 3: Reference / RRN / Approval
+        for (line in lines) {
+            refRegex.find(line)?.let { m ->
+                normalizeCode(m.groupValues[2])?.let { code ->
+                    return "No. Ref" to code
+                }
+            }
+        }
+
+        // Priority 3.5: Standalone receipt number on its own line (e.g. "No.0-1233", "No: 004512", "#2026-88")
+        val standaloneNoRegex = Regex("(?i)^(?:no\\.?|#|nomor)\\s*[:#.]?\\s*([A-Z0-9][A-Z0-9\\-/_.]{2,24})$")
+        for (line in lines) {
+            if (isLikelyAddressLine(line) || isLikelyPhoneLine(line)) continue
+            standaloneNoRegex.find(line.trim())?.let { m ->
+                normalizeCode(m.groupValues[1])?.let { code ->
+                    return "No. Struk" to code
+                }
+            }
+        }
+
+        // Priority 4: Known Indonesian courier tracking prefixes even without label
+        val courierPrefixRegex = Regex("\\b((?:SPXID|JNE|TKP|SOCAG)[A-Z0-9]{7,18}|(?:JP|JX)\\d{8,15})\\b")
+        for (line in lines) {
+            courierPrefixRegex.find(line)?.let { m ->
+                normalizeCode(m.groupValues[1])?.let { code ->
+                    return "No. Resi" to code
+                }
+            }
+        }
+
+        return "" to ""
+    }
+
+    private fun extractPaymentMethod(lines: List<String>, hasCash: Boolean): String {
+        val joined = lines.joinToString("\n").lowercase(Locale.ROOT)
+        return when {
+            containsKeyword(joined, "qris") -> "QRIS"
+            containsKeyword(joined, "gopay") -> "GoPay"
+            containsKeyword(joined, "shopeepay") -> "ShopeePay"
+            containsKeyword(joined, "ovo") -> "OVO"
+            containsKeyword(joined, "dana") && !containsKeyword(joined, "dana masuk") -> "DANA"
+            containsKeyword(joined, "debit") -> {
+                val bank = listOf("bca", "mandiri", "bri", "bni", "bsi", "cimb").firstOrNull { containsKeyword(joined, it) }
+                if (bank != null) "Debit ${bank.uppercase(Locale.ROOT)}" else "Kartu Debit"
+            }
+            containsKeyword(joined, "kredit") || containsKeyword(joined, "credit card") -> "Kartu Kredit"
+            containsKeyword(joined, "transfer") -> {
+                val bank = listOf("bca", "mandiri", "bri", "bni", "bsi").firstOrNull { containsKeyword(joined, it) }
+                if (bank != null) "Transfer ${bank.uppercase(Locale.ROOT)}" else "Transfer Bank"
+            }
+            containsKeyword(joined, "cod") -> "COD"
+            hasCash || containsKeyword(joined, "tunai") || containsKeyword(joined, "cash") -> "Tunai"
+            else -> ""
+        }
+    }
+
+    private fun extractCashierOrParty(lines: List<String>): String {
+        val regex = Regex("(?i)\\b(kasir|ksr|cashier|pelayan|pengirim|penerima|member)\\b\\s*[:.\\s]\\s*([A-Za-z][A-Za-z0-9 .,'\\-]{1,32})")
+        for (line in lines) {
+            val m = regex.find(line) ?: continue
+            val rawRole = m.groupValues[1].lowercase(Locale.ROOT)
+            val role = if (rawRole == "ksr") "Kasir" else prettifyLabel(rawRole)
+            val person = m.groupValues[2]
+                .replace(Regex("(?i)\\s+(?:tgl|tanggal|jam|no\\.|telp|hp).*$"), "")
+                .trim()
+            if (person.length >= 2 && person.any { it.isLetter() }) {
+                return "$role: ${toCleanTitleCase(person)}"
+            }
+        }
+        val kassaRegex = Regex("(?i)\\bkassa(?:\\s*[:.\\-]?\\s*|(?=[0-9]))([A-Z0-9]{1,12})\\b")
+        for (line in lines) {
+            kassaRegex.find(line)?.let { m ->
+                return "Kassa: ${m.groupValues[1].uppercase(Locale.ROOT)}"
+            }
+        }
+        return ""
+    }
+
     private fun buildValidIso(year: Int, month: Int, day: Int): String? {
         if (year !in 2018..2035 || month !in 1..12 || day !in 1..31) return null
         val iso = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
@@ -1157,28 +1746,46 @@ object ReceiptOcrParser {
         return defaultReceiptFlow
     }
 
-    private fun extractMerchantName(visualLines: List<String>, isHandwrittenList: Boolean): String {
+    private fun extractMerchantName(visualLines: List<String>, @Suppress("UNUSED_PARAMETER") isHandwrittenList: Boolean): String {
         val topText = visualLines.take(6).joinToString(" ").lowercase(Locale.ROOT)
         for ((needle, brand) in knownBrandAliases) {
             if (topText.contains(needle)) return brand
         }
-        if (isHandwrittenList) return ""
 
-        for (line in visualLines.take(5)) {
-            val trimmed = line.trim()
+        // Explicit label like "Toko: Sumber Rejeki" or "Merchant: Warung Mba Yanti"
+        val explicitStoreRegex = Regex("(?i)^(?:nama\\s+)?(?:toko|merchant|outlet|store|warung|restoran|resto)\\s*[:=]\\s*(.{2,42})$")
+        for (line in visualLines.take(8)) {
+            explicitStoreRegex.find(line.trim())?.let { m ->
+                val store = m.groupValues[1].trim()
+                if (store.any { it.isLetter() }) return toCleanTitleCase(store)
+            }
+        }
+
+        var ptFallback = ""
+        val headerLimit = min(visualLines.size, 6)
+        for (idx in 0 until headerLimit) {
+            val trimmed = visualLines[idx].trim().trim('*', '=', '-', '~', '|')
             val lower = trimmed.lowercase(Locale.ROOT)
-            if (trimmed.length !in 3..42) continue
+            if (trimmed.length !in 3..46) continue
             if (merchantNoisePrefixes.any { lower.startsWith(it) }) continue
-            if (extractAmountsFromLine(trimmed).isNotEmpty()) continue
+            if (isLikelyAddressLine(trimmed) || isLikelyPhoneLine(trimmed) || isLikelyReceiptNumberLine(trimmed)) continue
+            if (extractDateIso(listOf(trimmed)) != null) continue
+            // Skip wrapped two-line product headers (e.g. "AQUA BOTOL" followed by "2 x 3.500 7.000")
+            val nextLine = visualLines.getOrNull(idx + 1)
+            if (nextLine != null && isStandaloneOrQtyPriceLine(nextLine)) continue
+            // Allow store names with short numbers like "Toko Makmur 88" or "Apotek 24",
+            // only skip lines that carry a currency price >= 1000 or Rp/IDR prefix
+            val amounts = extractAmountsFromLine(trimmed)
+            if (amounts.any { it >= 1_000L } || Regex("(?i)\\b(rp\\.?|idr)\\b").containsMatchIn(lower)) continue
             val letterRatio = trimmed.count { it.isLetter() }.toFloat() / trimmed.length.coerceAtLeast(1)
-            if (letterRatio < 0.55f) continue
-            if (lower.startsWith("pt.") || lower.startsWith("pt ") || lower.startsWith("cv.") || lower.startsWith("cv ")) {
-                // Keep looking for a nicer brand line right below, unless nothing else exists
+            if (letterRatio < 0.50f) continue
+            if (lower.startsWith("pt.") || lower.startsWith("pt ") || lower.startsWith("cv.") || lower.startsWith("cv ") || lower.startsWith("ud.") || lower.startsWith("ud ")) {
+                if (ptFallback.isEmpty()) ptFallback = toCleanTitleCase(trimmed)
                 continue
             }
             return toCleanTitleCase(trimmed)
         }
-        return ""
+        return ptFallback
     }
 
     private fun buildSuggestedNote(
@@ -1202,6 +1809,15 @@ object ReceiptOcrParser {
             return if (items.size > 2) "$preview (+${items.size - 2} item)" else preview
         }
         return ""
+    }
+
+    fun formatQuantity(qty: Double): String {
+        val rounded = qty.roundToLong()
+        return if (abs(qty - rounded.toDouble()) < 0.001) {
+            rounded.toString()
+        } else {
+            String.format(Locale.US, "%.2f", qty).trimEnd('0').trimEnd('.')
+        }
     }
 
     /**
@@ -1369,11 +1985,9 @@ object ReceiptOcrParser {
     private fun containsKeyword(text: String, keyword: String): Boolean {
         val trimmed = keyword.trim()
         if (trimmed.isEmpty()) return false
-        return if (trimmed.contains(' ') || trimmed.contains('.') || trimmed.contains('-')) {
-            text.contains(trimmed)
-        } else {
-            Regex("\\b${Regex.escape(trimmed)}\\b").containsMatchIn(text)
-        }
+        val escaped = Regex.escape(trimmed)
+        val suffixBoundary = if (trimmed.endsWith(".")) "" else "(?![a-z0-9])"
+        return Regex("(?<![a-z0-9])$escaped$suffixBoundary").containsMatchIn(text)
     }
 
     private fun prettifyLabel(raw: String): String {
@@ -1387,10 +2001,12 @@ object ReceiptOcrParser {
     private fun toCleanTitleCase(raw: String): String {
         val hasMixedCase = raw.any { it.isLowerCase() } && raw.any { it.isUpperCase() }
         if (hasMixedCase) return raw
+        val keepUpperTokens = setOf("pt", "pt.", "cv", "cv.", "ud", "ud.", "tb", "tb.", "pd", "pd.", "spbu")
         return raw.lowercase(Locale.ROOT)
             .split(Regex("\\s+"))
             .joinToString(" ") { w ->
-                w.replaceFirstChar { it.titlecase(Locale.ROOT) }
+                if (w in keepUpperTokens) w.uppercase(Locale.ROOT)
+                else w.replaceFirstChar { it.titlecase(Locale.ROOT) }
             }
     }
 }

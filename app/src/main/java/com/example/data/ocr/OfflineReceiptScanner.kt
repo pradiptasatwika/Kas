@@ -53,60 +53,110 @@ class OfflineReceiptScanner(private val context: Context) {
             mutex.withLock {
                 val tess = ensureTesseractInitialized()
 
-                if (forceHighContrast) {
-                    val binarized = createAdaptiveBinarizedBitmap(uprightBitmap)
-                    try {
-                        val lines = recognizeLinesWithTesseract(tess, binarized)
-                        ReceiptOcrParser.parseSpatialLines(
-                            spatialLines = lines,
-                            inCategories = inCategories,
-                            outCategories = outCategories,
-                            usedHighContrastPass = true
-                        )
-                    } finally {
-                        if (binarized !== uprightBitmap) binarized.recycle()
-                    }
-                } else {
-                    // Pass 1: Crisp auto-leveled grayscale (preserves thin anti-aliased strokes)
-                    val leveled = createAutoLeveledGrayBitmap(uprightBitmap)
-                    val pass1Result = try {
-                        val pass1Lines = recognizeLinesWithTesseract(tess, leveled)
-                        ReceiptOcrParser.parseSpatialLines(
-                            spatialLines = pass1Lines,
-                            inCategories = inCategories,
-                            outCategories = outCategories,
-                            usedHighContrastPass = false
-                        )
-                    } finally {
-                        if (leveled !== uprightBitmap) leveled.recycle()
-                    }
+                var bestResult = scanSingleOrientation(
+                    tess = tess,
+                    bitmap = uprightBitmap,
+                    inCategories = inCategories,
+                    outCategories = outCategories,
+                    forceHighContrast = forceHighContrast
+                )
 
-                    // Automatic rescue pass for shadowed photos, faded thermal paper, or missed line items
-                    val needsRescue = pass1Result.detectedAmount == null ||
-                        pass1Result.visualLines.size < 2 ||
-                        (pass1Result.lineItems.isEmpty() && pass1Result.visualLines.size >= 4)
-                    if (needsRescue) {
-                        val binarized = createAdaptiveBinarizedBitmap(uprightBitmap)
+                // If image is landscape or OCR failed to find amount/items (common when receipts are photographed sideways without EXIF rotation),
+                // try 90° CW and 270° CW orientations automatically and keep the strongest parse.
+                val shouldTryRotated = bestResult.detectedAmount == null ||
+                    bestResult.lineItems.isEmpty() ||
+                    (uprightBitmap.width > uprightBitmap.height && bestResult.lineItems.size <= 1)
+
+                if (shouldTryRotated) {
+                    for (angle in listOf(90f, 270f)) {
+                        val rotated = rotateBitmap(uprightBitmap, angle)
                         try {
-                            val pass2Lines = recognizeLinesWithTesseract(tess, binarized)
-                            val pass2Result = ReceiptOcrParser.parseSpatialLines(
-                                spatialLines = pass2Lines,
+                            val candidate = scanSingleOrientation(
+                                tess = tess,
+                                bitmap = rotated,
                                 inCategories = inCategories,
                                 outCategories = outCategories,
-                                usedHighContrastPass = true
+                                forceHighContrast = forceHighContrast
                             )
-                            pickBetterResult(pass1Result, pass2Result)
+                            bestResult = pickBetterResult(bestResult, candidate)
+                            if (bestResult.detectedAmount != null && bestResult.lineItems.size >= 3) {
+                                break
+                            }
                         } finally {
-                            if (binarized !== uprightBitmap) binarized.recycle()
+                            if (rotated !== uprightBitmap) rotated.recycle()
                         }
-                    } else {
-                        pass1Result
                     }
                 }
+
+                bestResult
             }
         } finally {
             uprightBitmap.recycle()
         }
+    }
+
+    private fun scanSingleOrientation(
+        tess: TessBaseAPI,
+        bitmap: Bitmap,
+        inCategories: List<CategoryEntity>,
+        outCategories: List<CategoryEntity>,
+        forceHighContrast: Boolean
+    ): ParsedReceiptResult {
+        if (forceHighContrast) {
+            val binarized = createAdaptiveBinarizedBitmap(bitmap)
+            try {
+                val lines = recognizeLinesWithTesseract(tess, binarized)
+                return ReceiptOcrParser.parseSpatialLines(
+                    spatialLines = lines,
+                    inCategories = inCategories,
+                    outCategories = outCategories,
+                    usedHighContrastPass = true
+                )
+            } finally {
+                if (binarized !== bitmap) binarized.recycle()
+            }
+        }
+
+        // Pass 1: Crisp auto-leveled grayscale (preserves thin anti-aliased strokes)
+        val leveled = createAutoLeveledGrayBitmap(bitmap)
+        val pass1Result = try {
+            val pass1Lines = recognizeLinesWithTesseract(tess, leveled)
+            ReceiptOcrParser.parseSpatialLines(
+                spatialLines = pass1Lines,
+                inCategories = inCategories,
+                outCategories = outCategories,
+                usedHighContrastPass = false
+            )
+        } finally {
+            if (leveled !== bitmap) leveled.recycle()
+        }
+
+        // Automatic rescue pass for shadowed photos, faded thermal paper, or missed line items
+        val needsRescue = pass1Result.detectedAmount == null ||
+            pass1Result.visualLines.size < 2 ||
+            (pass1Result.lineItems.isEmpty() && pass1Result.visualLines.size >= 4)
+        return if (needsRescue) {
+            val binarized = createAdaptiveBinarizedBitmap(bitmap)
+            try {
+                val pass2Lines = recognizeLinesWithTesseract(tess, binarized)
+                val pass2Result = ReceiptOcrParser.parseSpatialLines(
+                    spatialLines = pass2Lines,
+                    inCategories = inCategories,
+                    outCategories = outCategories,
+                    usedHighContrastPass = true
+                )
+                pickBetterResult(pass1Result, pass2Result)
+            } finally {
+                if (binarized !== bitmap) binarized.recycle()
+            }
+        } else {
+            pass1Result
+        }
+    }
+
+    private fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
     suspend fun scanFromFile(

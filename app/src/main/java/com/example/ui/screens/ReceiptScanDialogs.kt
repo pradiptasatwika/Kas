@@ -74,10 +74,24 @@ internal fun ReceiptItemEditorDialog(
     outCategories: List<CategoryEntity>,
     amountVisualTransformation: VisualTransformation,
     onDismiss: () -> Unit,
-    onConfirm: (label: String, amount: Long, flowType: String, categoryId: Long?, autoMatchedCatId: Long?) -> Unit
+    onConfirm: (
+        label: String,
+        amount: Long,
+        quantity: Double,
+        unit: String,
+        unitPrice: Long?,
+        flowType: String,
+        categoryId: Long?,
+        autoMatchedCatId: Long?
+    ) -> Unit
 ) {
     val flowColors = LocalFlowColors.current
     var labelInput by remember(target) { mutableStateOf(target?.label ?: "") }
+    var qtyInput by remember(target) {
+        mutableStateOf(
+            target?.quantity?.takeIf { it > 0.0 }?.let { ReceiptOcrParser.formatQuantity(it) } ?: "1"
+        )
+    }
     var priceInput by remember(target) { mutableStateOf(target?.amount?.toString() ?: "") }
     var itemFlowType by remember(target) { mutableStateOf(target?.flowType ?: defaultFlowType) }
 
@@ -186,18 +200,56 @@ internal fun ReceiptItemEditorDialog(
                         .testTag("scanner_item_dialog_label")
                 )
 
-                OutlinedTextField(
-                    value = priceInput,
-                    onValueChange = { priceInput = AmountExpressionEvaluator.sanitizeInput(it) },
-                    label = { Text(tr("Nominal", "Amount")) },
-                    prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
-                    visualTransformation = amountVisualTransformation,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("scanner_item_dialog_amount")
-                )
+                val parsedQty = remember(qtyInput) {
+                    qtyInput.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 && it <= 999.0 } ?: 1.0
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = qtyInput,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }
+                            if (filtered.length <= 6) qtyInput = filtered
+                        },
+                        label = { Text(tr("Jumlah", "Qty")) },
+                        suffix = if (!target?.unit.isNullOrBlank()) {
+                            { Text(target.unit, style = MaterialTheme.typography.labelSmall) }
+                        } else null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier
+                            .weight(0.36f)
+                            .testTag("scanner_item_dialog_qty")
+                    )
+
+                    OutlinedTextField(
+                        value = priceInput,
+                        onValueChange = { priceInput = AmountExpressionEvaluator.sanitizeInput(it) },
+                        label = { Text(tr("Nominal", "Amount")) },
+                        prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
+                        visualTransformation = amountVisualTransformation,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier
+                            .weight(0.64f)
+                            .testTag("scanner_item_dialog_amount")
+                    )
+                }
+
+                if (parsedQty > 1.0 && evalPrice.isValid && evalPrice.value > 0L) {
+                    val unitNominal = kotlin.math.round(evalPrice.value.toDouble() / parsedQty).toLong()
+                    val unitLabel = target?.unit?.takeIf { it.isNotBlank() } ?: "pcs"
+                    Text(
+                        text = tr(
+                            "Harga satuan: ${FormatUtils.formatRupiah(unitNominal, currency = currency)} / $unitLabel",
+                            "Unit price: ${FormatUtils.formatRupiah(unitNominal, currency = currency)} / $unitLabel"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = flowColors.subtleText
+                    )
+                }
 
                 Text(
                     text = tr("Kategori Item", "Item Category"),
@@ -265,10 +317,19 @@ internal fun ReceiptItemEditorDialog(
                 onClick = {
                     val cleanLabel = labelInput.trim()
                     val amt = evalPrice.value
+                    val parsedQty = qtyInput.replace(',', '.').toDoubleOrNull()
+                        ?.takeIf { it > 0.0 && it <= 999.0 } ?: 1.0
+                    val unitText = target?.unit.orEmpty()
+                    val unitPrice = if (parsedQty > 1.0 && amt > 0L) {
+                        kotlin.math.round(amt.toDouble() / parsedQty).toLong()
+                    } else null
                     if (cleanLabel.isNotBlank() && evalPrice.isValid && amt > 0L) {
                         onConfirm(
                             cleanLabel,
                             amt,
+                            parsedQty,
+                            unitText,
+                            unitPrice,
                             itemFlowType,
                             selectedCatId.takeIf { it > 0L },
                             autoMatchedId

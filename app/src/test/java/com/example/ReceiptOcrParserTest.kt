@@ -396,4 +396,281 @@ class ReceiptOcrParserTest {
         assertEquals(105L, ReceiptOcrParser.suggestCategoryForText("TWS Bluetooth & CHRG 199rb", FlowType.OUT, customCategories)?.id)
         assertEquals(106L, ReceiptOcrParser.suggestCategoryForText("SUNSC SPF50 & SRM 95rb", FlowType.OUT, customCategories)?.id)
     }
+
+    @Test
+    fun extractsStoreAddressPhoneReceiptNoCashierBreakdownAndItemQuantities() {
+        val raw = """
+            ALFAMART SUDIRMAN 88
+            Jl. Jend. Sudirman Kav. 45
+            Jakarta Selatan 12930
+            Telp: 021-5551234
+            No. Struk: INV-20260412-0091
+            12/04/2026 14:35 KASIR: SINTA
+            AQUA 600ML 2 x 3.500 7.000
+            SARI ROTI TAWAR
+            2 pcs x 15.000 30.000
+            INDOMIE GORENG   3   3.500   10.500
+            SUBTOTAL 47.500
+            DISKON 2.500
+            PPN 4.500
+            TOTAL BAYAR 49.500
+            DEBIT BCA 49.500
+            TOTAL ITEM: 7
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals("Alfamart", result.merchantOrTitle)
+        assertEquals("Jl. Jend. Sudirman Kav. 45, Jakarta Selatan 12930", result.merchantAddress)
+        assertEquals("021-5551234", result.merchantPhone)
+        assertEquals("No. Struk", result.receiptNumberLabel)
+        assertEquals("INV-20260412-0091", result.receiptNumber)
+        assertEquals("2026-04-12", result.detectedDateIso)
+        assertEquals("14:35", result.receiptTime)
+        assertEquals("Kasir: Sinta", result.cashierOrParty)
+        assertEquals("Debit BCA", result.paymentMethod)
+        assertEquals(47_500L, result.subtotalAmount)
+        assertEquals(2_500L, result.discountAmount)
+        assertEquals(4_500L, result.taxAmount)
+        assertEquals(49_500L, result.detectedAmount)
+        assertEquals(7, result.detectedItemCount)
+
+        assertEquals(3, result.lineItems.size)
+        val aqua = result.lineItems[0]
+        assertTrue(aqua.label.contains("AQUA", ignoreCase = true))
+        assertEquals(2.0, aqua.quantity, 0.01)
+        assertEquals(3_500L, aqua.unitPrice)
+        assertEquals(7_000L, aqua.amount)
+
+        val roti = result.lineItems[1]
+        assertTrue(roti.label.contains("ROTI", ignoreCase = true))
+        assertEquals(2.0, roti.quantity, 0.01)
+        assertEquals("pcs", roti.unit)
+        assertEquals(15_000L, roti.unitPrice)
+        assertEquals(30_000L, roti.amount)
+
+        val indomie = result.lineItems[2]
+        assertTrue(indomie.label.contains("INDOMIE", ignoreCase = true))
+        assertEquals(3.0, indomie.quantity, 0.01)
+        assertEquals(3_500L, indomie.unitPrice)
+        assertEquals(10_500L, indomie.amount)
+    }
+
+    @Test
+    fun extractsCourierResiNumberAddressPhonePartyAndShippingFees() {
+        val raw = """
+            J&T EXPRESS CABANG DAGO
+            No. Resi: JP8841209341
+            Pengirim: Toko Berkah
+            Alamat: Jl. Ir. H. Juanda No. 102, Bandung 40132
+            WA: 0812-9876-5432
+            15/04/2026 11:20
+            Ongkir Reguler 22.000
+            Asuransi Pengiriman 3.000
+            Total Bayar 25.000
+            COD
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals("J&T Express", result.merchantOrTitle)
+        assertEquals("No. Resi", result.receiptNumberLabel)
+        assertEquals("JP8841209341", result.receiptNumber)
+        assertEquals("Pengirim: Toko Berkah", result.cashierOrParty)
+        assertTrue(result.merchantAddress.contains("Juanda", ignoreCase = true))
+        assertEquals("0812-9876-5432", result.merchantPhone)
+        assertEquals("11:20", result.receiptTime)
+        assertEquals("COD", result.paymentMethod)
+        assertEquals(25_000L, result.detectedAmount)
+        assertEquals(2, result.lineItems.size)
+        assertEquals(22_000L, result.lineItems[0].amount)
+        assertEquals(3_000L, result.lineItems[1].amount)
+    }
+
+    @Test
+    fun parsesLeadingQuantityAndPreservesWordsContainingNoOrWa() {
+        val raw = """
+            WARUNG PAK BUDI
+            2x Nasi Goreng 56.000
+            3 btl Teh Pucuk 12.000
+            Sewa Kost 800.000
+            Celana Chino 150.000
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals("Warung Pak Budi", result.merchantOrTitle)
+        assertEquals(4, result.lineItems.size)
+
+        assertEquals("Nasi Goreng", result.lineItems[0].label)
+        assertEquals(2.0, result.lineItems[0].quantity, 0.01)
+        assertEquals(28_000L, result.lineItems[0].unitPrice)
+        assertEquals(56_000L, result.lineItems[0].amount)
+
+        assertEquals("Teh Pucuk", result.lineItems[1].label)
+        assertEquals(3.0, result.lineItems[1].quantity, 0.01)
+        assertEquals("btl", result.lineItems[1].unit)
+        assertEquals(4_000L, result.lineItems[1].unitPrice)
+        assertEquals(12_000L, result.lineItems[1].amount)
+
+        assertEquals("Sewa Kost", result.lineItems[2].label)
+        assertEquals(800_000L, result.lineItems[2].amount)
+
+        assertEquals("Celana Chino", result.lineItems[3].label)
+        assertEquals(150_000L, result.lineItems[3].amount)
+    }
+
+    @Test
+    fun simulatesMadumaTembakauKasirPintarThermalReceipt() {
+        val raw = """
+            MADUMA TEMBAKAU
+            jl pakel 19 laweyan
+            277039620261203102837
+            2026-12-03 maduma grosirsolo
+            10:28:37 KSR ARI
+            No.0-1233
+            CAMLOK AMERICAN BLEND RED
+            1 X 133.000 Rp 133.000 v
+            CAMLOK Surya
+            2 X 133.000 Rp 266.000 /
+            GR FLAVOUR GRAPE
+            1 X 135.000 Rp 135.000 v
+            GR FLAVOUR TEHMANIS JAWARA
+            1 X 135.000 Rp 135.000
+            MIX 3 LA
+            1 X 85.000 Rp 85.000
+            MIX 3 SURYA
+            1 X 85.000 Rp 85.000
+            MIX 3 MLB RED
+            1 X 85.000 Rp 85.000
+            CENGKEH PAK AYEM
+            2 X 36.000 Rp 72.000
+            BARACK FLAVOUR MIX
+            20 X 12.500 Rp 250.000
+            PAPIR LA RED
+            1 X 72.500 Rp 72.500
+            PAPIR MARLONG
+            1 X 72.500 Rp 72.500
+            PAPIR RMILD HITAM
+            1 X 72.500 Rp 72.500
+            PAPIR SURYA
+            1 X 82.500 Rp 82.500
+            PAPIR PREM MILD
+            1 X 117.500 Rp 117.500
+            GR FLAVOUR APEL
+            1 X 135.000 Rp 135.000
+            Total Rp 1.798.500
+            Bayar (Cash) Rp 1.798.500
+            Kembali Rp 0
+            Link Kritik dan Saran:
+            olshopin.com/f/2588479
+            Powered by Kasir Pintar
+            www.kasirpintar.co.id
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals("Maduma Tembakau", result.merchantOrTitle)
+        assertEquals("Jl Pakel 19 Laweyan", result.merchantAddress)
+        assertEquals("2026-12-03", result.detectedDateIso)
+        assertEquals("10:28", result.receiptTime)
+        assertEquals("Kasir: Ari", result.cashierOrParty)
+        assertEquals("No. Struk", result.receiptNumberLabel)
+        assertEquals("0-1233", result.receiptNumber)
+        assertEquals("Tunai", result.paymentMethod)
+        assertEquals(1_798_500L, result.detectedAmount)
+        assertEquals(1_798_500L, result.paidAmount)
+        assertEquals(0L, result.changeAmount)
+        assertEquals(15, result.lineItems.size)
+        assertEquals(1_798_500L, result.lineItems.sumOf { it.amount })
+        assertEquals(2.0, result.lineItems[1].quantity, 0.01)
+        assertEquals(133_000L, result.lineItems[1].unitPrice)
+        assertEquals(20.0, result.lineItems[8].quantity, 0.01)
+        assertEquals(12_500L, result.lineItems[8].unitPrice)
+        assertEquals(250_000L, result.lineItems[8].amount)
+    }
+
+    @Test
+    fun simulatesPlatinumAbadiClothingPosReceipt() {
+        val v2OutCategories = com.example.data.local.SampleDataSeeder.defaultCategories()
+            .filter { it.flowType == FlowType.OUT }
+            .mapIndexed { idx, cat -> cat.copy(id = (idx + 1).toLong()) }
+        val fashionCatId = v2OutCategories.first { it.name == "Pakaian & Fashion" }.id
+
+        val raw = """
+            105, SOLO
+            TLP. (0271) 633765
+            -----------------------------------------
+            CV. PLATINUM ABADI
+            NO NPWP : 31.216.796.8-526.000
+            -----------------------------------------
+            2026-12-11 10:42 473 KASSA201
+            -----------------------------------------
+            PJ SKENA 8/12 BPSK     1   155500   155500
+            KMJ PD 10/12          2   118000   236000
+            PLASTIK CUSTOMER J    1      500      500
+            -----------------------------------------
+            JUMLAH ITEM : 4
+            SUB TOTAL : RP.    392,000
+            TOTAL BAYAR : RP.    392,000
+            KEMBALI : RP.          0
+            HARGA BARANG SUDAH TERMASUK PPN
+            TERIMA KASIH ATAS KUNJUNGAN ANDA
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = v2OutCategories
+        )
+
+        assertEquals("CV. Platinum Abadi", result.merchantOrTitle)
+        assertEquals("105, Solo", result.merchantAddress)
+        assertEquals("(0271) 633765", result.merchantPhone)
+        assertEquals("2026-12-11", result.detectedDateIso)
+        assertEquals("10:42", result.receiptTime)
+        assertEquals("Kassa: 201", result.cashierOrParty)
+        assertEquals(4, result.detectedItemCount)
+        assertEquals(392_000L, result.subtotalAmount)
+        assertEquals(392_000L, result.detectedAmount)
+        assertEquals(0L, result.changeAmount)
+
+        assertEquals(3, result.lineItems.size)
+
+        val item0 = result.lineItems[0]
+        assertEquals("PJ SKENA 8/12 BPSK", item0.label)
+        assertEquals(1.0, item0.quantity, 0.01)
+        assertEquals(155_500L, item0.unitPrice)
+        assertEquals(155_500L, item0.amount)
+        assertEquals(fashionCatId, item0.suggestedCategoryId)
+
+        val item1 = result.lineItems[1]
+        assertEquals("KMJ PD 10/12", item1.label)
+        assertEquals(2.0, item1.quantity, 0.01)
+        assertEquals(118_000L, item1.unitPrice)
+        assertEquals(236_000L, item1.amount)
+        assertEquals(fashionCatId, item1.suggestedCategoryId)
+
+        val item2 = result.lineItems[2]
+        assertEquals("PLASTIK CUSTOMER J", item2.label)
+        assertEquals(1.0, item2.quantity, 0.01)
+        assertEquals(500L, item2.unitPrice)
+        assertEquals(500L, item2.amount)
+    }
 }
