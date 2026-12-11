@@ -23,6 +23,7 @@ import com.example.data.local.FontSizeOption
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePreset
 import com.example.data.local.TransactionEntity
+import com.example.data.ocr.ScannedTransactionBatchItem
 import com.example.data.repository.InOutFlowRepository
 import com.example.data.update.InAppUpdateManager
 import com.example.data.update.InstallSessionEvent
@@ -533,6 +534,33 @@ class KasFloViewModel(
                 if (flowType == FlowType.IN) "Uang masuk berhasil dicatat" else "Uang keluar berhasil dicatat"
             }
             onWidgetDataChanged()
+            showMessage(msg)
+        }
+    }
+
+    fun saveBatchTransactions(
+        bookId: Long,
+        items: List<ScannedTransactionBatchItem>
+    ) {
+        val valid = items.filter { it.amount > 0L }
+        if (valid.isEmpty()) {
+            showMessage(
+                if (uiState.value.language == AppLanguage.ENGLISH) {
+                    "Select at least 1 valid item to save."
+                } else {
+                    "Pilih minimal 1 item dengan nominal valid."
+                }
+            )
+            return
+        }
+        viewModelScope.launch {
+            repository.saveBatchTransactions(bookId = bookId, items = valid)
+            onWidgetDataChanged()
+            val msg = if (uiState.value.language == AppLanguage.ENGLISH) {
+                "${valid.size} transactions saved"
+            } else {
+                "${valid.size} transaksi berhasil disimpan"
+            }
             showMessage(msg)
         }
     }

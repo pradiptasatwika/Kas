@@ -283,12 +283,13 @@ fun SpotlightTutorialOverlay(
         val cornerPx = with(density) { step.cornerRadiusDp.dp.toPx() }
 
         val rawRect = registry.boundsOf(step.targetId)
-        val hasTarget = rawRect != null && rawRect.width > 0f && rawRect.height > 0f
+        val validRect = rawRect?.takeIf { it.width > 0f && it.height > 0f }
+        val hasTarget = validRect != null
 
-        val targetLeft = if (hasTarget) (rawRect!!.left - padPx).coerceAtLeast(4f) else screenWidthPx * 0.5f
-        val targetTop = if (hasTarget) (rawRect!!.top - padPx).coerceAtLeast(4f) else screenHeightPx * 0.35f
-        val targetRight = if (hasTarget) (rawRect!!.right + padPx).coerceAtMost(screenWidthPx - 4f) else screenWidthPx * 0.5f
-        val targetBottom = if (hasTarget) (rawRect!!.bottom + padPx).coerceAtMost(screenHeightPx - 4f) else screenHeightPx * 0.35f
+        val targetLeft = if (validRect != null) (validRect.left - padPx).coerceAtLeast(4f) else screenWidthPx * 0.5f
+        val targetTop = if (validRect != null) (validRect.top - padPx).coerceAtLeast(4f) else screenHeightPx * 0.35f
+        val targetRight = if (validRect != null) (validRect.right + padPx).coerceAtMost(screenWidthPx - 4f) else screenWidthPx * 0.5f
+        val targetBottom = if (validRect != null) (validRect.bottom + padPx).coerceAtMost(screenHeightPx - 4f) else screenHeightPx * 0.35f
 
         val animLeft by animateFloatAsState(targetLeft, tween(300, easing = FastOutSlowInEasing), label = "sLeft")
         val animTop by animateFloatAsState(targetTop, tween(300, easing = FastOutSlowInEasing), label = "sTop")

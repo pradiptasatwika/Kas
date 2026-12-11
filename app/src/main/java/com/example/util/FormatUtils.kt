@@ -6,7 +6,8 @@ import java.util.Locale
 import kotlin.math.abs
 
 object FormatUtils {
-    private val idrSymbols = DecimalFormatSymbols(Locale("id", "ID")).apply {
+    private val idLocale = Locale.forLanguageTag("id-ID")
+    private val idrSymbols = DecimalFormatSymbols(idLocale).apply {
         groupingSeparator = '.'
         decimalSeparator = ','
     }
@@ -79,7 +80,7 @@ object FormatUtils {
     }
 
     private fun trimTrailingZero(value: Double): String {
-        val rounded = String.format(Locale("id", "ID"), "%.1f", value)
+        val rounded = String.format(idLocale, "%.1f", value)
         return if (rounded.endsWith(",0")) rounded.dropLast(2) else rounded
     }
 }

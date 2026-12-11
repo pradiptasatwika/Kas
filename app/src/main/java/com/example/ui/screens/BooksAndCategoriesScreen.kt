@@ -312,10 +312,11 @@ fun BooksAndCategoriesScreen(
                                     )
                                     Text(
                                         text = if (cat.flowType == FlowType.OUT) {
-                                            if ((cat.monthlyBudget ?: 0L) > 0L) {
+                                            val budget = cat.monthlyBudget ?: 0L
+                                            if (budget > 0L) {
                                                 tr(
-                                                    "Anggaran: ${FormatUtils.formatRupiah(cat.monthlyBudget!!, currency = currency)}/bln",
-                                                    "Budget: ${FormatUtils.formatRupiah(cat.monthlyBudget!!, currency = currency)}/mo"
+                                                    "Anggaran: ${FormatUtils.formatRupiah(budget, currency = currency)}/bln",
+                                                    "Budget: ${FormatUtils.formatRupiah(budget, currency = currency)}/mo"
                                                 )
                                             } else {
                                                 tr("Belum ada batas anggaran bulanan", "No monthly budget limit")

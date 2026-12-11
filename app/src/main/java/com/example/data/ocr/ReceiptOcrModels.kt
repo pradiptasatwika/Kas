@@ -3,7 +3,7 @@ package com.example.data.ocr
 import com.example.data.local.FlowType
 
 /**
- * Spatial OCR text line with bounding box coordinates from on-device ML Kit.
+ * Spatial OCR text line with bounding box coordinates from on-device Tesseract OCR.
  * Coordinates allow reconstructing visual rows on multi-column thermal receipts
  * (where item/label is on the left and nominal is right-aligned).
  */
@@ -19,13 +19,17 @@ data class OcrTextLine(
 }
 
 /**
- * An itemized line parsed from a printed receipt or handwritten shopping list.
+ * An itemized line parsed from a printed receipt or handwritten shopping list,
+ * enriched with its own flow type and offline Auto-Category suggestion.
  */
 data class ReceiptLineItem(
     val id: Int,
     val label: String,
     val amount: Long,
-    val selected: Boolean = true
+    val selected: Boolean = true,
+    val flowType: String = FlowType.OUT,
+    val suggestedCategoryId: Long? = null,
+    val suggestedCategoryName: String? = null
 )
 
 /**
@@ -57,7 +61,7 @@ data class ParsedReceiptResult(
 )
 
 /**
- * Pre-filled transaction payload handed off from ReceiptScannerSheet to QuickAddTransactionSheet.
+ * Pre-filled single transaction payload handed off from ReceiptScannerDialog.
  */
 data class ScannedTransactionPrefill(
     val amount: Long,
@@ -66,4 +70,16 @@ data class ScannedTransactionPrefill(
     val txDate: String,
     val note: String,
     val attachmentPath: String?
+)
+
+/**
+ * Single item payload within a multi-transaction batch save from ReceiptScannerDialog.
+ * Batch saves intentionally omit receipt photo attachments to keep storage clean.
+ */
+data class ScannedTransactionBatchItem(
+    val amount: Long,
+    val flowType: String,
+    val categoryId: Long?,
+    val txDate: String,
+    val note: String
 )

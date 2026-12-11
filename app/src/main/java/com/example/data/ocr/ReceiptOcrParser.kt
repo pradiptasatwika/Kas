@@ -63,13 +63,14 @@ object ReceiptOcrParser {
     )
 
     private val nonTotalExcludeKeywords = listOf(
-        "diskon", "discount", "potongan", "hemat", "anda hemat", "voucher",
-        "poin", "point", "ppn", "pajak", "tax", "service", "biaya layanan",
-        "biaya admin", "ongkir", "total item", "total qty", "jumlah item",
-        "total barang", "total diskon", "total hemat", "total potongan",
-        "no.", "no ", "ref", "trx", "inv", "invoice", "npwp", "telp", "tlp",
-        "phone", "hp ", "wa ", "kasir", "cashier", "member", "kartu", "card",
-        "approval", "trace", "batch", "mid", "tid", "terminal", "struk"
+        "diskon", "discount", "disc ", "disc.", "potongan", "pot.", "pot harga",
+        "hemat", "anda hemat", "voucher", "poin", "point", "ppn", "pajak", "tax",
+        "service", "biaya layanan", "biaya admin", "ongkir", "total item",
+        "total qty", "jumlah item", "total barang", "total diskon", "total hemat",
+        "total potongan", "no.", "no ", "ref", "trx", "inv", "invoice", "npwp",
+        "telp", "tlp", "phone", "hp ", "wa ", "kasir", "cashier", "member",
+        "kartu", "card", "approval", "trace", "batch", "mid", "tid", "terminal",
+        "struk"
     )
 
     private val inflowKeywords = listOf(
@@ -78,6 +79,26 @@ object ReceiptOcrParser {
         "gaji", "payroll", "slip gaji", "take home pay", "bonus",
         "cashback", "refund", "omzet", "penjualan", "setoran masuk",
         "kredit ke rekening", "terima dari"
+    )
+
+    private val strongInflowKeywords = listOf(
+        "uang masuk", "dana masuk", "transfer masuk", "transfer diterima",
+        "pembayaran diterima", "berhasil diterima", "pemasukan",
+        "gaji", "payroll", "slip gaji", "take home pay",
+        "omzet", "setoran masuk", "kredit ke rekening", "terima dari"
+    )
+
+    private val retailCheckoutSignals = listOf(
+        "total belanja", "tunai", "kembalian", "kembali", "kasir", "subtotal", "ppn"
+    )
+
+    private val summaryFillerWords = setOf(
+        "rp", "idr", "total", "grand", "grandtotal", "jumlah", "tagihan", "nominal",
+        "pembayaran", "bayar", "dibayar", "harus", "yang", "belanja", "harga",
+        "akhir", "nett", "net", "due", "amount", "payment", "transaksi",
+        "metode", "via", "non", "tunai", "cash", "lunas", "sukses", "berhasil",
+        "qris", "debit", "kredit", "credit", "transfer", "gopay", "ovo", "dana",
+        "shopeepay", "bca", "mandiri", "bri", "bni", "bsi", "bank", "kartu", "card"
     )
 
     private val merchantNoisePrefixes = listOf(
@@ -168,7 +189,7 @@ object ReceiptOcrParser {
             "kuota", "telkomsel", "indosat", "xl ", "tri ", "smartfren", "by.u",
             "bpjs", "asuransi", "cicilan", "kredit", "angsuran", "sewa", "kos",
             "kost", "kontrakan", "iuran", "pajak", "pbb", "stnk", "tagihan",
-            "netflix", "spotify", "youtube", "icloud", "google one"
+            "netflix", "spotify", "youtube", "icloud", "google one", "topup"
         ),
         "kesehatan" to listOf(
             "apotek", "apotik", "kimia farma", "k-24", "k24", "guardian", "watsons",
@@ -251,7 +272,7 @@ object ReceiptOcrParser {
     }
 
     /**
-     * Full parsing pipeline from ML Kit spatial lines to structured transaction prefill.
+     * Full parsing pipeline from OCR spatial lines to structured multi-item & total prefill.
      */
     fun parseSpatialLines(
         spatialLines: List<OcrTextLine>,
@@ -278,10 +299,11 @@ object ReceiptOcrParser {
         val scoredTotals = mutableListOf<ScoredTotal>()
         var cashTendered: Long? = null
         var changeAmount: Long? = null
-        val parsedItems = mutableListOf<ReceiptLineItem>()
+        val rawParsedItems = mutableListOf<ReceiptLineItem>()
         val allNumbersFallback = mutableListOf<Pair<String, Long>>()
 
-        for (i in visualLines.indices) {
+        var i = 0
+        while (i < visualLines.size) {
             val line = visualLines[i]
             val lower = line.lowercase(Locale.ROOT)
             val amountsOnLine = extractAmountsFromLine(line)
@@ -292,29 +314,37 @@ object ReceiptOcrParser {
 
             if (isChangeLine && amountsOnLine.isNotEmpty()) {
                 changeAmount = amountsOnLine.last()
+                i++
                 continue
             }
             if (isCashLine && amountsOnLine.isNotEmpty()) {
                 cashTendered = amountsOnLine.last()
+                i++
                 continue
             }
-
-            // Check explicit total keywords (also peek next line if keyword line has no number)
-            val effectiveAmount = amountsOnLine.lastOrNull()
-                ?: visualLines.getOrNull(i + 1)?.let { nextLine ->
-                    if (isStandaloneAmountLine(nextLine)) extractAmountsFromLine(nextLine).lastOrNull() else null
-                }
 
             val isExcludedLine = nonTotalExcludeKeywords.any { containsKeyword(lower, it) }
             val isSubtotalLine = subtotalKeywords.any { containsKeyword(lower, it) }
 
             val matchedTier1 = tier1TotalKeywords.firstOrNull { containsKeyword(lower, it) }
             val matchedTier2 = if (matchedTier1 == null && !isSubtotalLine && !isExcludedLine) {
-                tier2TotalKeywords.firstOrNull { containsKeyword(lower, it) }
+                tier2TotalKeywords.firstOrNull { kw ->
+                    containsKeyword(lower, kw) && isSummaryKeywordLine(line, kw, isPaymentTier = false)
+                }
             } else null
             val matchedTier3 = if (matchedTier1 == null && matchedTier2 == null && !isSubtotalLine && !isExcludedLine) {
-                tier3PaymentKeywords.firstOrNull { containsKeyword(lower, it) }
+                tier3PaymentKeywords.firstOrNull { kw ->
+                    containsKeyword(lower, kw) && isSummaryKeywordLine(line, kw, isPaymentTier = true)
+                }
             } else null
+
+            // Check explicit total keywords (also peek next line if keyword line has no number)
+            val effectiveAmount = amountsOnLine.lastOrNull()
+                ?: if (matchedTier1 != null || matchedTier2 != null || matchedTier3 != null || isSubtotalLine) {
+                    visualLines.getOrNull(i + 1)?.let { nextLine ->
+                        if (isStandaloneAmountLine(nextLine)) extractAmountsFromLine(nextLine).lastOrNull() else null
+                    }
+                } else null
 
             if (effectiveAmount != null && effectiveAmount > 0L) {
                 when {
@@ -359,14 +389,14 @@ object ReceiptOcrParser {
                         )
                     }
                     !isExcludedLine -> {
-                        // Candidate itemized product or handwritten note line!
+                        // Candidate itemized product or handwritten note line
                         val itemAmount = amountsOnLine.lastOrNull()
                         if (itemAmount != null && itemAmount > 0L) {
                             val itemLabel = extractItemLabel(line)
                             if (itemLabel.isNotBlank()) {
-                                parsedItems.add(
+                                rawParsedItems.add(
                                     ReceiptLineItem(
-                                        id = parsedItems.size + 1,
+                                        id = rawParsedItems.size + 1,
                                         label = itemLabel,
                                         amount = itemAmount,
                                         selected = true
@@ -378,7 +408,41 @@ object ReceiptOcrParser {
                         }
                     }
                 }
+                i++
+                continue
             }
+
+            // Support two-line wrapped thermal items:
+            // Line i: "AQUA BOTOL 600ML" (no price)
+            // Line i+1: "2 x 3.500   7.000" or "Rp 24.000" (price/qty only)
+            val nextLine = visualLines.getOrNull(i + 1)
+            if (amountsOnLine.isEmpty() && nextLine != null && !isExcludedLine && !isSubtotalLine) {
+                val wrappedLabel = extractWrappedCandidateLabel(line)
+                val nextLower = nextLine.lowercase(Locale.ROOT)
+                val nextIsSummaryOrExcluded = nonTotalExcludeKeywords.any { containsKeyword(nextLower, it) } ||
+                    subtotalKeywords.any { containsKeyword(nextLower, it) } ||
+                    changeKeywords.any { containsKeyword(nextLower, it) } ||
+                    cashTenderedKeywords.any { containsKeyword(nextLower, it) } ||
+                    tier1TotalKeywords.any { containsKeyword(nextLower, it) } ||
+                    tier2TotalKeywords.any { kw -> containsKeyword(nextLower, kw) && isSummaryKeywordLine(nextLine, kw, isPaymentTier = false) }
+                if (wrappedLabel.isNotBlank() && !nextIsSummaryOrExcluded && isStandaloneOrQtyPriceLine(nextLine)) {
+                    val nextAmount = extractAmountsFromLine(nextLine).lastOrNull()
+                    if (nextAmount != null && nextAmount > 0L) {
+                        rawParsedItems.add(
+                            ReceiptLineItem(
+                                id = rawParsedItems.size + 1,
+                                label = wrappedLabel,
+                                amount = nextAmount,
+                                selected = true
+                            )
+                        )
+                        i += 2
+                        continue
+                    }
+                }
+            }
+
+            i++
         }
 
         // Deduce Total = Tunai - Kembali if available!
@@ -396,24 +460,24 @@ object ReceiptOcrParser {
 
         // Determine if this looks like a handwritten / multi-item list without an explicit grand total
         val hasExplicitHighConfidenceTotal = scoredTotals.any { it.score >= 80 }
-        val itemsSum = parsedItems.sumOf { it.amount }
-        val isHandwrittenListLikely = !hasExplicitHighConfidenceTotal && parsedItems.size >= 2 && itemsSum > 0L
+        val itemsSum = rawParsedItems.sumOf { it.amount }
+        val isHandwrittenListLikely = !hasExplicitHighConfidenceTotal && rawParsedItems.size >= 2 && itemsSum > 0L
 
-        if (parsedItems.size >= 2 && itemsSum > 0L) {
+        if (rawParsedItems.size >= 2 && itemsSum > 0L) {
             val sumScore = if (isHandwrittenListLikely) 94 else 60
             scoredTotals.add(
                 ScoredTotal(
-                    label = "Jumlah ${parsedItems.size} item",
+                    label = "Jumlah ${rawParsedItems.size} item",
                     amount = itemsSum,
                     score = sumScore,
                     lineIndex = visualLines.size + 1
                 )
             )
-        } else if (parsedItems.size == 1 && scoredTotals.isEmpty()) {
+        } else if (rawParsedItems.size == 1 && scoredTotals.isEmpty()) {
             scoredTotals.add(
                 ScoredTotal(
-                    label = parsedItems.first().label.take(22),
-                    amount = parsedItems.first().amount,
+                    label = rawParsedItems.first().label.take(22),
+                    amount = rawParsedItems.first().amount,
                     score = 78,
                     lineIndex = 0
                 )
@@ -422,7 +486,7 @@ object ReceiptOcrParser {
 
         // Fallback: if still no scored total, pick the largest plausible currency number found
         if (scoredTotals.isEmpty()) {
-            val bestFallback = (allNumbersFallback + parsedItems.map { it.label to it.amount })
+            val bestFallback = (allNumbersFallback + rawParsedItems.map { it.label to it.amount })
                 .filter { it.second in 500L..500_000_000L }
                 .maxByOrNull { it.second }
             if (bestFallback != null) {
@@ -462,16 +526,36 @@ object ReceiptOcrParser {
 
         val bestAmount = sortedTotals.firstOrNull()?.amount
         val merchant = extractMerchantName(visualLines, isHandwrittenListLikely)
-        val suggestedNote = buildSuggestedNote(merchant, parsedItems, isHandwrittenListLikely)
+        val suggestedNote = buildSuggestedNote(merchant, rawParsedItems, isHandwrittenListLikely)
 
         val targetCategories = if (detectedFlow == FlowType.IN) inCategories else outCategories
         val matchedCategory = suggestCategory(
             fullLower = fullLower,
             merchant = merchant,
-            items = parsedItems,
+            items = rawParsedItems,
             flowType = detectedFlow,
             categories = targetCategories
         )
+
+        // Enrich every extracted item with its own flowType & independent Auto-Category match
+        val enrichedItems = rawParsedItems.map { item ->
+            val itemFlow = detectLineFlowType(item.label, detectedFlow)
+            val catsForItem = if (itemFlow == FlowType.IN) inCategories else outCategories
+            val directMatch = suggestCategory(
+                fullLower = item.label.lowercase(Locale.ROOT),
+                merchant = "",
+                items = listOf(item),
+                flowType = itemFlow,
+                categories = catsForItem
+            )
+            val resolvedCat = directMatch
+                ?: if (itemFlow == detectedFlow) matchedCategory else catsForItem.firstOrNull()
+            item.copy(
+                flowType = itemFlow,
+                suggestedCategoryId = resolvedCat?.id,
+                suggestedCategoryName = resolvedCat?.name
+            )
+        }
 
         return ParsedReceiptResult(
             detectedAmount = bestAmount,
@@ -481,7 +565,7 @@ object ReceiptOcrParser {
             suggestedNote = suggestedNote,
             suggestedCategoryId = matchedCategory?.id,
             suggestedCategoryName = matchedCategory?.name,
-            lineItems = parsedItems,
+            lineItems = enrichedItems,
             amountCandidates = candidates.values.take(5).toList(),
             visualLines = visualLines,
             rawText = rawText,
@@ -648,6 +732,63 @@ object ReceiptOcrParser {
         return alphaOnly.length <= 2
     }
 
+    private fun isStandaloneOrQtyPriceLine(line: String): Boolean {
+        if (isStandaloneAmountLine(line)) return true
+        val amounts = extractAmountsFromLine(line)
+        if (amounts.isEmpty()) return false
+        val stripped = line.lowercase(Locale.ROOT)
+            .replace(Regex("(?i)(?:rp\\.?|idr)\\s*[0-9oOlI.,]+(?:,-)?"), " ")
+            .replace(Regex("(?i)\\b\\d{1,4}(?:[.,]\\d{1,2})?\\s*(?:rb|ribu|k|jt|juta)\\b"), " ")
+            .replace(Regex("\\b\\d{1,3}\\s*[xX*]\\s*@?"), " ")
+            .replace(Regex("\\b(pcs|pc|pack|botol|btl|kg|gr|g|ltr|l|unit|buah|bks|sachet|qty)\\b"), " ")
+            .replace(Regex("[0-9.,=@:*\\-\\s]+"), "")
+        return stripped.length <= 2
+    }
+
+    private fun isSummaryKeywordLine(line: String, matchedKeyword: String, isPaymentTier: Boolean): Boolean {
+        val cleanedWords = line.lowercase(Locale.ROOT)
+            .replace(Regex("(?i)(?:rp\\.?\\s*|idr\\s*)?\\d{1,4}(?:[.,]\\d{1,2})?\\s*(?:rb|ribu|k|jt|juta)\\b"), " ")
+            .replace(Regex("(?i)(?:rp\\.?|idr)\\s*[0-9oOlI.,]+(?:,-)?"), " ")
+            .replace(Regex("\\d+"), " ")
+            .split(Regex("[^a-z]+"))
+            .filter { it.length >= 2 }
+
+        val keywordWords = matchedKeyword.lowercase(Locale.ROOT)
+            .split(Regex("[^a-z]+"))
+            .filter { it.isNotBlank() }
+            .toSet()
+        val extraWords = cleanedWords.filter { w -> w !in summaryFillerWords && w !in keywordWords }
+
+        if (isPaymentTier) {
+            return extraWords.isEmpty()
+        }
+        if (matchedKeyword == "tagihan" || matchedKeyword == "nominal") {
+            return extraWords.isEmpty()
+        }
+        return extraWords.isEmpty() || extraWords.all { it in setOf("item", "items", "pcs", "qty", "hari", "ini", "semua") }
+    }
+
+    private fun extractWrappedCandidateLabel(line: String): String {
+        val trimmed = line.trim()
+        if (trimmed.length !in 3..46) return ""
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (merchantNoisePrefixes.any { lower.startsWith(it) }) return ""
+        if (nonTotalExcludeKeywords.any { containsKeyword(lower, it) }) return ""
+        if (lower.startsWith("pt.") || lower.startsWith("pt ") || lower.startsWith("cv.") || lower.startsWith("cv ")) return ""
+        if (knownBrandAliases.any { (needle, brand) -> lower == needle || lower == brand.lowercase(Locale.ROOT) }) return ""
+
+        val clean = trimmed
+            .replace(Regex("^\\d{1,2}[.)]\\s*"), "")
+            .replace(Regex("[:=\\-_•*]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val letters = clean.count { it.isLetter() }
+        if (letters < 3) return ""
+        val letterRatio = letters.toFloat() / clean.length.coerceAtLeast(1)
+        if (letterRatio < 0.45f) return ""
+        return clean.take(40)
+    }
+
     private fun extractItemLabel(line: String): String {
         // Strip price tokens from right/anywhere to get clean product/item description
         var label = line
@@ -719,8 +860,26 @@ object ReceiptOcrParser {
     }
 
     private fun detectFlowType(fullLower: String): String {
+        val hasStrongInflow = strongInflowKeywords.any { containsKeyword(fullLower, it) }
+        if (hasStrongInflow) return FlowType.IN
+        val hasRetailCheckout = retailCheckoutSignals.any { containsKeyword(fullLower, it) }
+        if (hasRetailCheckout) return FlowType.OUT
         val hasInflow = inflowKeywords.any { containsKeyword(fullLower, it) }
         return if (hasInflow) FlowType.IN else FlowType.OUT
+    }
+
+    private fun detectLineFlowType(itemLabel: String, defaultReceiptFlow: String): String {
+        val lower = itemLabel.lowercase(Locale.ROOT)
+        val matchesStrongIn = strongInflowKeywords.any { containsKeyword(lower, it) } ||
+            inCategoryKeywords.values.flatten().any { containsKeyword(lower, it) }
+        if (matchesStrongIn) return FlowType.IN
+
+        val matchesOut = outCategoryKeywords.values.flatten().any { containsKeyword(lower, it) } ||
+            containsKeyword(lower, "beli") ||
+            containsKeyword(lower, "bayar")
+        if (matchesOut) return FlowType.OUT
+
+        return defaultReceiptFlow
     }
 
     private fun extractMerchantName(visualLines: List<String>, isHandwrittenList: Boolean): String {

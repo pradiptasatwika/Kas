@@ -36,15 +36,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -217,7 +217,7 @@ private data class NavDestination(
 
 private val navDestinations = listOf(
     NavDestination(AppTab.DASHBOARD, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "Ringkasan", "Overview"),
-    NavDestination(AppTab.HISTORY, Icons.Rounded.ReceiptLong, Icons.Outlined.ReceiptLong, "Riwayat", "History"),
+    NavDestination(AppTab.HISTORY, Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, "Riwayat", "History"),
     NavDestination(AppTab.MANAGE, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "Buku", "Books"),
     NavDestination(AppTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings, "Data", "Settings")
 )
@@ -679,6 +679,24 @@ private fun KasFloAppRoot(
                     quickAddPrefill = prefill
                     quickAddInitialFlow = prefill.flowType
                     showQuickAdd = true
+                }
+            },
+            onBatchSaveDirect = { batchItems ->
+                val resolved = batchItems.mapNotNull { item ->
+                    val targetCats = if (item.flowType == FlowType.IN) uiState.inCategories else uiState.outCategories
+                    val resolvedCatId = item.categoryId?.takeIf { id -> targetCats.any { it.id == id } }
+                        ?: targetCats.firstOrNull()?.id
+                        ?: 0L
+                    if (item.amount > 0L && resolvedCatId > 0L) {
+                        item.copy(categoryId = resolvedCatId)
+                    } else null
+                }
+                if (resolved.isNotEmpty()) {
+                    viewModel.saveBatchTransactions(
+                        bookId = activeBook.id,
+                        items = resolved
+                    )
+                    showReceiptScanner = false
                 }
             },
             onDismiss = { showReceiptScanner = false }

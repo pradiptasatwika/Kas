@@ -16,7 +16,7 @@ object DateUtils {
     private val timeFormat = ThreadLocal.withInitial {
         SimpleDateFormat("HH:mm", Locale.US)
     }
-    private val indonesianLocale = Locale("id", "ID")
+    private val indonesianLocale = Locale.forLanguageTag("id-ID")
     private val monthNamesShortId = arrayOf(
         "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
         "Jul", "Agu", "Sep", "Okt", "Nov", "Des"

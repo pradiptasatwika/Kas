@@ -1,9 +1,8 @@
-## Apa yang Baru di KasFlo v1.4
+## Apa yang Baru di KasFlo v1.7
 
-Pembaruan **KasFlo v1.4** menghadirkan fitur **Scan Nota & Tulisan (100% Offline)** yang akurat beserta pengalaman **pembaruan aplikasi di latar belakang** yang jauh lebih mulus!
+Pembaruan **KasFlo v1.7** meningkatkan fitur **Scan Nota & Tulisan (100% Offline)** agar bisa mendeteksi dan mencatat banyak item belanja sekaligus dalam satu kali scan!
 
 ### Sorotan Pembaruan
-- **Scan Nota & Tulisan (100% Offline)**: Foto struk belanja, bukti transfer, maupun catatan tulisan tangan langsung dari kamera (dilengkapi tap-to-focus, flash, bingkai nota, dan mode **Struk Pudar / Kontras Tinggi**) atau ambil dari **Galeri** tanpa internet.
-- **Preview Hasil Bacaan Bisa Diedit**: Ketuk foto untuk diperbesar, edit langsung **Teks Bacaan** (lalu ketuk **Terapkan Perubahan & Auto Kategori** untuk analisis ulang), atau edit/tambah/hapus baris di **Rincian Item** dan jumlahkan item yang dicentang.
-- **Auto Kategori & Edit Kategori Langsung**: Kategori terdeteksi otomatis secara offline (termasuk mengenali singkatan tulisan tangan seperti `rb`, `k`, `jt`, potongan `Tunai − Kembali`, dan nama toko Indonesia), serta tersedia tombol **Edit** dan **+ Kategori Baru** langsung di layar preview sebelum **Simpan Langsung** atau **Edit di Form**.
-- **Unduh Pembaruan di Latar Belakang & Notifikasi 1-Ketuk**: Tetap pakai KasFlo sambil mengunduh update lewat tombol **Lanjut di Latar Belakang**, lalu pasang kapan siap dari banner atas **Pasang & Restart**. Begitu selesai terpasang, KasFlo otomatis membersihkan file sisa instalasi, menyegarkan widget, dan menampilkan notifikasi 1-ketuk untuk langsung membuka kembali aplikasi.
+- **Deteksi Banyak Item & Auto Kategori per Item**: Scan struk belanja panjang atau catatan daftar belanja untuk langsung memecah setiap baris menjadi item terpisah lengkap dengan **Auto Kategori** dan tipe **Masuk / Keluar** masing-masing (termasuk item struk dua baris dan baris tagihan/topup).
+- **Mode Checklist Pilih & Simpan Sekaligus**: Centang item yang ingin dicatat, edit nama/nominal/kategori tiap item lewat 1 ketukan, lalu tekan **Simpan X Item** untuk mencatat semuanya sekaligus tanpa lampiran foto—atau beralih kapan saja ke mode **1 Total Nota**.
+- **Peningkatan Bahasa, Widget & Stabilitas Build**: Mendukung opsi bahasa **Indonesia / English**, tata letak widget layar utama yang lebih fleksibel di ukuran kecil, serta build CI dan unit test bebas warning.

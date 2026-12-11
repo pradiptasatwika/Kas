@@ -73,6 +73,7 @@ import com.example.R
 import com.example.data.local.CategoryEntity
 import com.example.data.ocr.OfflineReceiptScanner
 import com.example.data.ocr.ParsedReceiptResult
+import com.example.data.ocr.ScannedTransactionBatchItem
 import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.ReceiptCameraController
 import com.example.ui.components.ReceiptCameraPreview
@@ -108,6 +109,7 @@ fun ReceiptScannerDialog(
     onDeleteCategory: (CategoryEntity) -> Unit,
     onApplyToQuickAdd: (ScannedTransactionPrefill) -> Unit,
     onQuickSaveDirect: (ScannedTransactionPrefill) -> Unit,
+    onBatchSaveDirect: (List<ScannedTransactionBatchItem>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -292,6 +294,10 @@ fun ReceiptScannerDialog(
                                 onApplyToQuickAdd(payload)
                             }
                         }
+                    },
+                    onBatchSubmit = { batchItems ->
+                        if (isSavingAttachment || batchItems.isEmpty()) return@ScanReviewContent
+                        onBatchSaveDirect(batchItems)
                     },
                     onClose = onDismiss
                 )

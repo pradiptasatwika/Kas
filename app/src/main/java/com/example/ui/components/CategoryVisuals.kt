@@ -12,8 +12,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.School
@@ -41,7 +41,7 @@ object CategoryVisuals {
         IconOption("local_cafe", "Kopi / Kafe", Icons.Rounded.LocalCafe),
         IconOption("directions_car", "Transportasi", Icons.Rounded.DirectionsCar),
         IconOption("shopping_bag", "Belanja", Icons.Rounded.ShoppingBag),
-        IconOption("receipt_long", "Tagihan", Icons.Rounded.ReceiptLong),
+        IconOption("receipt_long", "Tagihan", Icons.AutoMirrored.Rounded.ReceiptLong),
         IconOption("medical_services", "Kesehatan", Icons.Rounded.MedicalServices),
         IconOption("home", "Rumah", Icons.Rounded.Home),
         IconOption("school", "Pendidikan", Icons.Rounded.School),

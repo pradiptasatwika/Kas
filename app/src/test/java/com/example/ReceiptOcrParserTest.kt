@@ -192,4 +192,122 @@ class ReceiptOcrParserTest {
         )
         assertEquals(99L, customMatch?.id)
     }
+
+    @Test
+    fun parsesMultiItemShoppingReceiptWithDistinctPerItemCategories() {
+        val raw = """
+            PT. INDOMARCO PRISMATAMA
+            10/12/2026 KASIR: BUDI
+            Kopi Kenangan Botol          12.500
+            Paracetamol Strip            18.000
+            Beras 5kg                    68.000
+            Parkir Motor                  3.000
+            SUBTOTAL                    101.500
+            TOTAL BELANJA               101.500
+            TUNAI                       150.000
+            KEMBALI                      48.500
+            BONUS POIN 10
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(FlowType.OUT, result.flowType)
+        assertEquals(101_500L, result.detectedAmount)
+        assertEquals(4, result.lineItems.size)
+
+        val kopi = result.lineItems[0]
+        assertEquals(12_500L, kopi.amount)
+        assertEquals(5L, kopi.suggestedCategoryId) // Kopi & Nongkrong
+
+        val obat = result.lineItems[1]
+        assertEquals(18_000L, obat.amount)
+        assertEquals(6L, obat.suggestedCategoryId) // Kesehatan
+
+        val beras = result.lineItems[2]
+        assertEquals(68_000L, beras.amount)
+        assertEquals(3L, beras.suggestedCategoryId) // Belanja Harian
+
+        val parkir = result.lineItems[3]
+        assertEquals(3_000L, parkir.amount)
+        assertEquals(2L, parkir.suggestedCategoryId) // Transportasi
+    }
+
+    @Test
+    fun parsesWrappedTwoLineThermalItemsAndDisambiguatesBillAndPaymentLines() {
+        val raw = """
+            ALFAMART SUDIRMAN
+            AQUA BOTOL 600ML
+            2 x 3.500   7.000
+            Tagihan Listrik 200.000
+            Topup GoPay 100.000
+            Transfer Ibu 150.000
+            TOTAL BAYAR 457.000
+            QRIS 457.000
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(457_000L, result.detectedAmount)
+        assertEquals(4, result.lineItems.size)
+        assertTrue(result.lineItems[0].label.contains("AQUA", ignoreCase = true))
+        assertEquals(7_000L, result.lineItems[0].amount)
+        assertEquals(3L, result.lineItems[0].suggestedCategoryId) // Belanja Harian
+
+        assertEquals("Tagihan Listrik", result.lineItems[1].label)
+        assertEquals(200_000L, result.lineItems[1].amount)
+        assertEquals(4L, result.lineItems[1].suggestedCategoryId) // Tagihan & Utilitas
+
+        assertEquals("Topup GoPay", result.lineItems[2].label)
+        assertEquals(100_000L, result.lineItems[2].amount)
+        assertEquals(4L, result.lineItems[2].suggestedCategoryId) // Tagihan & Utilitas
+
+        assertEquals("Transfer Ibu", result.lineItems[3].label)
+        assertEquals(150_000L, result.lineItems[3].amount)
+    }
+
+    @Test
+    fun parsesMixedInflowAndOutflowItemizedNotePerItemFlowAndCategory() {
+        val raw = """
+            Gaji 5jt
+            Kopi 25rb
+            Vitamin C 45rb
+            Penjualan barang 300k
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = raw,
+            inCategories = sampleInCategories,
+            outCategories = sampleOutCategories
+        )
+
+        assertEquals(4, result.lineItems.size)
+
+        val gaji = result.lineItems[0]
+        assertEquals(5_000_000L, gaji.amount)
+        assertEquals(FlowType.IN, gaji.flowType)
+        assertEquals(10L, gaji.suggestedCategoryId) // Gaji
+
+        val kopi = result.lineItems[1]
+        assertEquals(25_000L, kopi.amount)
+        assertEquals(FlowType.OUT, kopi.flowType)
+        assertEquals(5L, kopi.suggestedCategoryId) // Kopi & Nongkrong
+
+        val vitamin = result.lineItems[2]
+        assertEquals(45_000L, vitamin.amount)
+        assertEquals(FlowType.OUT, vitamin.flowType)
+        assertEquals(6L, vitamin.suggestedCategoryId) // Kesehatan
+
+        val penjualan = result.lineItems[3]
+        assertEquals(300_000L, penjualan.amount)
+        assertEquals(FlowType.IN, penjualan.flowType)
+        assertEquals(11L, penjualan.suggestedCategoryId) // Penjualan
+    }
 }

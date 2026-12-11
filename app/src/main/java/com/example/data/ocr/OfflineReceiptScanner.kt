@@ -81,8 +81,11 @@ class OfflineReceiptScanner(private val context: Context) {
                         if (leveled !== uprightBitmap) leveled.recycle()
                     }
 
-                    // Automatic rescue pass for shadowed photos, faded thermal paper, or light ink
-                    if (pass1Result.detectedAmount == null || pass1Result.visualLines.size < 2) {
+                    // Automatic rescue pass for shadowed photos, faded thermal paper, or missed line items
+                    val needsRescue = pass1Result.detectedAmount == null ||
+                        pass1Result.visualLines.size < 2 ||
+                        (pass1Result.lineItems.isEmpty() && pass1Result.visualLines.size >= 4)
+                    if (needsRescue) {
                         val binarized = createAdaptiveBinarizedBitmap(uprightBitmap)
                         try {
                             val pass2Lines = recognizeLinesWithTesseract(tess, binarized)
@@ -220,6 +223,8 @@ class OfflineReceiptScanner(private val context: Context) {
         return when {
             enhancedHasAmount && !primaryHasAmount -> enhanced
             primaryHasAmount && !enhancedHasAmount -> primary
+            enhanced.lineItems.size > primary.lineItems.size -> enhanced
+            primary.lineItems.size > enhanced.lineItems.size -> primary
             enhanced.visualLines.size > primary.visualLines.size + 1 -> enhanced
             else -> primary
         }

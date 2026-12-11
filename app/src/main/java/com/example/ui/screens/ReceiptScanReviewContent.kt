@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -39,11 +40,14 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -95,6 +99,7 @@ import com.example.data.local.FlowType
 import com.example.data.ocr.ParsedReceiptResult
 import com.example.data.ocr.ReceiptLineItem
 import com.example.data.ocr.ReceiptOcrParser
+import com.example.data.ocr.ScannedTransactionBatchItem
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
@@ -138,6 +143,7 @@ internal fun ScanReviewContent(
         attachReceipt: Boolean,
         saveDirect: Boolean
     ) -> Unit,
+    onBatchSubmit: (List<ScannedTransactionBatchItem>) -> Unit,
     onClose: () -> Unit
 ) {
     val flowColors = LocalFlowColors.current
@@ -178,6 +184,12 @@ internal fun ScanReviewContent(
     var itemsState by remember(parsed) {
         mutableStateOf(parsed.lineItems)
     }
+    var autoItemCategoryIds by remember(parsed) {
+        mutableStateOf(parsed.lineItems.associate { it.id to it.suggestedCategoryId })
+    }
+    var isBatchMode by remember(parsed) {
+        mutableStateOf(parsed.lineItems.size >= 2)
+    }
     var nextItemId by remember(parsed) {
         mutableIntStateOf((parsed.lineItems.maxOfOrNull { it.id } ?: 0) + 1)
     }
@@ -195,10 +207,13 @@ internal fun ScanReviewContent(
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var editingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var deletingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var pendingCategoryFlow by remember { mutableStateOf(FlowType.OUT) }
+    var creatingCategoryForItemId by remember { mutableStateOf<Int?>(null) }
 
-    // Inline Item Edit / Add dialog state
+    // Inline Item Edit / Add / Category Picker states
     var editingItemTarget by remember { mutableStateOf<ReceiptLineItem?>(null) }
     var showAddItemDialog by remember { mutableStateOf(false) }
+    var categoryPickerItem by remember { mutableStateOf<ReceiptLineItem?>(null) }
 
     // Keep selected category valid when switching OUT/IN or when categories change
     LaunchedEffect(flowType, visibleCategories) {
@@ -226,6 +241,13 @@ internal fun ScanReviewContent(
         }
     }
 
+    fun resolveCategoryForItem(item: ReceiptLineItem): CategoryEntity? {
+        val cats = if (item.flowType == FlowType.IN) inCategories else outCategories
+        return cats.firstOrNull { it.id == item.suggestedCategoryId }
+            ?: ReceiptOcrParser.suggestCategoryForText(item.label, item.flowType, cats)
+            ?: cats.firstOrNull()
+    }
+
     fun reparseFromEditedText() {
         val reparsed = ReceiptOcrParser.parsePlainText(
             rawText = editableOcrText,
@@ -240,6 +262,9 @@ internal fun ScanReviewContent(
         reparsed.detectedDateIso?.let { txDate = it }
         if (reparsed.suggestedNote.isNotBlank()) note = reparsed.suggestedNote
         itemsState = reparsed.lineItems
+        autoItemCategoryIds = reparsed.lineItems.associate { it.id to it.suggestedCategoryId }
+        isBatchMode = reparsed.lineItems.size >= 2
+        if (reparsed.lineItems.isNotEmpty()) previewTab = 1
         nextItemId = (reparsed.lineItems.maxOfOrNull { it.id } ?: 0) + 1
         val targetCats = if (reparsed.flowType == FlowType.IN) inCategories else outCategories
         autoDetectedCategoryId = reparsed.suggestedCategoryId
@@ -301,8 +326,14 @@ internal fun ScanReviewContent(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
+                        val selectedValidItems = itemsState.filter { it.selected && it.amount > 0L && it.label.isNotBlank() }
                         Text(
                             text = when {
+                                isBatchMode && itemsState.isNotEmpty() ->
+                                    tr(
+                                        "Mode banyak item (${selectedValidItems.size}/${itemsState.size} dipilih) • bisa diedit",
+                                        "Multi-item mode (${selectedValidItems.size}/${itemsState.size} selected) • editable"
+                                    )
                                 activeParsed.detectedAmount != null && activeParsed.usedHighContrastPass ->
                                     tr("Kontras tinggi • semua hasil bisa diedit", "High contrast • all fields editable")
                                 activeParsed.detectedAmount != null && activeParsed.isHandwrittenListLikely ->
@@ -487,13 +518,196 @@ internal fun ScanReviewContent(
                     }
                 }
 
-                // 2. Flow Type & Editable Nominal Card
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = accentColor.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                // Mode Switcher: Simpan Banyak Item (Checklist) vs Simpan 1 Total
+                if (itemsState.isNotEmpty()) {
+                    val selectedItemsCount = itemsState.count { it.selected && it.amount > 0L }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, flowColors.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                Triple(
+                                    true,
+                                    tr("Banyak Item ($selectedItemsCount)", "Multi-Item ($selectedItemsCount)"),
+                                    Icons.Rounded.Checklist
+                                ),
+                                Triple(
+                                    false,
+                                    tr("1 Total Nota", "Single Total"),
+                                    Icons.AutoMirrored.Rounded.ReceiptLong
+                                )
+                            ).forEach { (batchOption, label, icon) ->
+                                val selected = isBatchMode == batchOption
+                                Surface(
+                                    onClick = {
+                                        isBatchMode = batchOption
+                                        if (batchOption) previewTab = 1
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag(if (batchOption) "scanner_mode_batch" else "scanner_mode_single")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isBatchMode && itemsState.isNotEmpty()) {
+                    val selectedItems = itemsState.filter { it.selected && it.amount > 0L }
+                    val outSum = selectedItems.filter { it.flowType == FlowType.OUT }.sumOf { it.amount }
+                    val inSum = selectedItems.filter { it.flowType == FlowType.IN }.sumOf { it.amount }
+                    val allChecked = itemsState.isNotEmpty() && itemsState.all { it.selected }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr(
+                                            "${selectedItems.size} dari ${itemsState.size} item dipilih",
+                                            "${selectedItems.size} of ${itemsState.size} items selected"
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (activeParsed.merchantOrTitle.isNotBlank()) {
+                                        Text(
+                                            text = activeParsed.merchantOrTitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = flowColors.subtleText
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = { showDatePicker = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, flowColors.cardBorder),
+                                    modifier = Modifier.testTag("scanner_batch_date_chip")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CalendarToday,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = if (txDate == DateUtils.todayIso()) tr("Hari Ini", "Today") else DateUtils.formatShortDate(txDate),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (outSum > 0L || inSum == 0L) {
+                                        Text(
+                                            text = if (inSum > 0L) {
+                                                "${tr("Keluar", "Expense")}: ${FormatUtils.formatRupiah(outSum, currency = currency)}"
+                                            } else {
+                                                FormatUtils.formatRupiah(outSum, currency = currency)
+                                            },
+                                            style = MoneyDisplayStyle,
+                                            color = flowColors.outflow
+                                        )
+                                    }
+                                    if (inSum > 0L) {
+                                        Text(
+                                            text = "${tr("Masuk", "Income")}: +${FormatUtils.formatRupiah(inSum, currency = currency)}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = flowColors.inflow
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        val nextChecked = !allChecked
+                                        itemsState = itemsState.map { it.copy(selected = nextChecked) }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    modifier = Modifier.testTag("scanner_batch_select_all")
+                                ) {
+                                    Text(
+                                        text = if (allChecked) tr("Hapus Pilihan", "Clear All") else tr("Pilih Semua", "Select All"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // 2. Flow Type & Editable Nominal Card (Single-Total Mode)
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = accentColor.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -890,6 +1104,7 @@ internal fun ScanReviewContent(
                         )
                     }
                 }
+                } // End single-total cards
 
                 // 4. Prominent Editable Scan Reading Preview (Teks Bacaan & Rincian Item — Both Editable!)
                 Surface(
@@ -1038,7 +1253,7 @@ internal fun ScanReviewContent(
                                     }
                                 }
 
-                                if (selectedSum > 0L) {
+                                if (!isBatchMode && selectedSum > 0L) {
                                     Surface(
                                         onClick = {
                                             amountInput = selectedSum.toString()
@@ -1080,68 +1295,157 @@ internal fun ScanReviewContent(
                                 )
                             } else {
                                 itemsState.forEachIndexed { idx, item ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-                                            .clickable {
-                                                itemsState = itemsState.toMutableList().also { list ->
-                                                    list[idx] = item.copy(selected = !item.selected)
-                                                }
-                                            }
-                                            .padding(end = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    val resolvedCat = resolveCategoryForItem(item)
+                                    val catColor = resolvedCat?.let { CategoryVisuals.parseColor(it.color) }
+                                        ?: MaterialTheme.colorScheme.primary
+                                    val isItemIn = item.flowType == FlowType.IN
+                                    val itemAccent = if (isItemIn) flowColors.inflow else flowColors.outflow
+                                    val isItemAuto = resolvedCat != null && resolvedCat.id == autoItemCategoryIds[item.id]
+
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (item.selected) {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.14f)
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (item.selected) flowColors.cardBorder
+                                            else flowColors.cardBorder.copy(alpha = 0.45f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Checkbox(
-                                            checked = item.selected,
-                                            onCheckedChange = { checked ->
-                                                itemsState = itemsState.toMutableList().also { list ->
-                                                    list[idx] = item.copy(selected = checked)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable {
+                                                    itemsState = itemsState.toMutableList().also { list ->
+                                                        list[idx] = item.copy(selected = !item.selected)
+                                                    }
+                                                }
+                                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Checkbox(
+                                                checked = item.selected,
+                                                onCheckedChange = { checked ->
+                                                    itemsState = itemsState.toMutableList().also { list ->
+                                                        list[idx] = item.copy(selected = checked)
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("scanner_item_checkbox_${item.id}")
+                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = item.label,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (item.selected) MaterialTheme.colorScheme.onSurface else flowColors.subtleText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .padding(end = 6.dp)
+                                                    )
+                                                    Text(
+                                                        text = (if (isItemIn) "+" else "") + FormatUtils.formatRupiah(item.amount, currency = currency),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (item.selected) itemAccent else flowColors.subtleText
+                                                    )
+                                                }
+
+                                                // Clickable Flow & Per-Item Category Pill
+                                                Surface(
+                                                    onClick = { categoryPickerItem = item },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = catColor.copy(alpha = if (item.selected) 0.14f else 0.08f),
+                                                    border = BorderStroke(0.8.dp, catColor.copy(alpha = 0.35f)),
+                                                    modifier = Modifier.testTag("scanner_item_category_${item.id}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        if (resolvedCat != null) {
+                                                            Icon(
+                                                                imageVector = CategoryVisuals.iconForKey(resolvedCat.icon),
+                                                                contentDescription = null,
+                                                                tint = catColor,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                            Spacer(Modifier.width(4.dp))
+                                                        }
+                                                        Text(
+                                                            text = buildString {
+                                                                append(if (isItemIn) tr("Masuk", "In") else tr("Keluar", "Out"))
+                                                                append(" • ")
+                                                                append(resolvedCat?.name ?: tr("Pilih Kategori", "Pick Category"))
+                                                            },
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = catColor,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (isItemAuto) {
+                                                            Spacer(Modifier.width(4.dp))
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                                contentDescription = tr("Auto Kategori", "Auto Category"),
+                                                                tint = catColor,
+                                                                modifier = Modifier.size(11.dp)
+                                                            )
+                                                        }
+                                                        Spacer(Modifier.width(2.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                            contentDescription = null,
+                                                            tint = catColor,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (item.selected) MaterialTheme.colorScheme.onSurface else flowColors.subtleText,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = FormatUtils.formatRupiah(item.amount, currency = currency),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (item.selected) accentColor else flowColors.subtleText
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { editingItemTarget = item },
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .testTag("scanner_edit_item_${item.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Edit,
-                                                contentDescription = tr("Edit ${item.label}", "Edit ${item.label}"),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                itemsState = itemsState.filterNot { it.id == item.id }
-                                            },
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = tr("Hapus ${item.label}", "Delete ${item.label}"),
-                                                tint = flowColors.subtleText,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            IconButton(
+                                                onClick = { editingItemTarget = item },
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .testTag("scanner_edit_item_${item.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Edit,
+                                                    contentDescription = tr("Edit ${item.label}", "Edit ${item.label}"),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    val remaining = itemsState.filterNot { it.id == item.id }
+                                                    itemsState = remaining
+                                                    if (remaining.isEmpty()) isBatchMode = false
+                                                },
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .testTag("scanner_delete_item_${item.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = tr("Hapus ${item.label}", "Delete ${item.label}"),
+                                                    tint = flowColors.subtleText,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1150,39 +1454,79 @@ internal fun ScanReviewContent(
                     }
                 }
 
-                // 5. Attach receipt toggle
+                // 5. Attach receipt toggle (or clear notice when Batch Mode is active)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = if (isBatchMode && itemsState.isNotEmpty()) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
                     border = BorderStroke(1.dp, flowColors.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Lampirkan foto nota", "Attach receipt photo"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                    if (isBatchMode && itemsState.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Text(
-                                text = tr(
-                                    "Tersimpan lokal di perangkat untuk buku $activeBookName",
-                                    "Saved locally on device for book $activeBookName"
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = flowColors.subtleText
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr(
+                                        "Foto nota tidak dilampirkan",
+                                        "Receipt photo not attached"
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = tr(
+                                        "Simpan banyak item otomatis tanpa lampiran foto untuk buku $activeBookName.",
+                                        "Multi-item batch save skips photo attachment automatically for book $activeBookName."
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = flowColors.subtleText
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr("Lampirkan foto nota", "Attach receipt photo"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = tr(
+                                        "Tersimpan lokal di perangkat untuk buku $activeBookName",
+                                        "Saved locally on device for book $activeBookName"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = flowColors.subtleText
+                                )
+                            }
+                            Switch(
+                                checked = attachReceiptPhoto,
+                                onCheckedChange = { attachReceiptPhoto = it }
                             )
                         }
-                        Switch(
-                            checked = attachReceiptPhoto,
-                            onCheckedChange = { attachReceiptPhoto = it }
-                        )
                     }
                 }
             }
@@ -1196,80 +1540,149 @@ internal fun ScanReviewContent(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = flowColors.cardBorder.copy(alpha = 0.8f))
-                    val canSave = evaluated.isValid && resolvedAmount > 0L && selectedCategoryId > 0L && !isSavingAttachment
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onSubmit(
-                                    resolvedAmount.coerceAtLeast(0L),
-                                    flowType,
-                                    selectedCategoryId.takeIf { it > 0L },
-                                    txDate,
-                                    note.trim(),
-                                    attachReceiptPhoto,
-                                    false
-                                )
-                            },
-                            enabled = !isSavingAttachment,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
+                    if (isBatchMode && itemsState.isNotEmpty()) {
+                        val batchReadyItems = itemsState.filter { it.selected && it.amount > 0L && it.label.isNotBlank() }
+                        val canBatchSave = batchReadyItems.isNotEmpty() && !isSavingAttachment
+                        Row(
                             modifier = Modifier
-                                .weight(0.95f)
-                                .testTag("scanner_open_in_form_button")
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Rounded.EditNote, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = tr("Edit di Form", "Edit in Form"),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
+                            OutlinedButton(
+                                onClick = { isBatchMode = false },
+                                enabled = !isSavingAttachment,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .testTag("scanner_switch_single_mode")
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ReceiptLong, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = tr("Mode 1 Total", "1-Total Mode"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
 
-                        Button(
-                            onClick = {
-                                onSubmit(
-                                    resolvedAmount,
-                                    flowType,
-                                    selectedCategoryId.takeIf { it > 0L },
-                                    txDate,
-                                    note.trim(),
-                                    attachReceiptPhoto,
-                                    true
-                                )
-                            },
-                            enabled = canSave,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accentColor,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
-                            modifier = Modifier
-                                .weight(1.25f)
-                                .testTag("scanner_quick_save_button")
-                        ) {
-                            if (isSavingAttachment) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
+                            Button(
+                                onClick = {
+                                    val payload = batchReadyItems.map { item ->
+                                        val resolvedCat = resolveCategoryForItem(item)
+                                        ScannedTransactionBatchItem(
+                                            amount = item.amount,
+                                            flowType = item.flowType,
+                                            categoryId = resolvedCat?.id,
+                                            txDate = txDate,
+                                            note = item.label.trim()
+                                        )
+                                    }
+                                    onBatchSubmit(payload)
+                                },
+                                enabled = canBatchSave,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
+                                modifier = Modifier
+                                    .weight(1.25f)
+                                    .testTag("scanner_batch_save_button")
+                            ) {
                                 Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (canSave) tr("Simpan Langsung", "Save Directly") else tr("Isi Nominal", "Enter Amount"),
+                                    text = if (canBatchSave) {
+                                        tr("Simpan ${batchReadyItems.size} Item", "Save ${batchReadyItems.size} Items")
+                                    } else {
+                                        tr("Pilih Minimal 1 Item", "Select at Least 1 Item")
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
                                 )
+                            }
+                        }
+                    } else {
+                        val canSave = evaluated.isValid && resolvedAmount > 0L && selectedCategoryId > 0L && !isSavingAttachment
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onSubmit(
+                                        resolvedAmount.coerceAtLeast(0L),
+                                        flowType,
+                                        selectedCategoryId.takeIf { it > 0L },
+                                        txDate,
+                                        note.trim(),
+                                        attachReceiptPhoto,
+                                        false
+                                    )
+                                },
+                                enabled = !isSavingAttachment,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .testTag("scanner_open_in_form_button")
+                            ) {
+                                Icon(Icons.Rounded.EditNote, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = tr("Edit di Form", "Edit in Form"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    onSubmit(
+                                        resolvedAmount,
+                                        flowType,
+                                        selectedCategoryId.takeIf { it > 0L },
+                                        txDate,
+                                        note.trim(),
+                                        attachReceiptPhoto,
+                                        true
+                                    )
+                                },
+                                enabled = canSave,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(vertical = 13.dp, horizontal = 12.dp),
+                                modifier = Modifier
+                                    .weight(1.25f)
+                                    .testTag("scanner_quick_save_button")
+                            ) {
+                                if (isSavingAttachment) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (canSave) tr("Simpan Langsung", "Save Directly") else tr("Isi Nominal", "Enter Amount"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -1315,77 +1728,83 @@ internal fun ScanReviewContent(
         }
     }
 
-    // Edit or Add Scanned Line Item Dialog
+    // Edit or Add Scanned Line Item Dialog (with flowType & per-item Auto-Category)
     if (editingItemTarget != null || showAddItemDialog) {
         val target = editingItemTarget
-        var labelInput by remember(target, showAddItemDialog) { mutableStateOf(target?.label ?: "") }
-        var priceInput by remember(target, showAddItemDialog) { mutableStateOf(target?.amount?.toString() ?: "") }
-        val evalPrice = remember(priceInput) { AmountExpressionEvaluator.evaluate(priceInput) }
-
-        AlertDialog(
-            onDismissRequest = {
+        ReceiptItemEditorDialog(
+            target = target,
+            currency = currency,
+            defaultFlowType = flowType,
+            inCategories = inCategories,
+            outCategories = outCategories,
+            amountVisualTransformation = amountVisualTransformation,
+            onDismiss = {
                 editingItemTarget = null
                 showAddItemDialog = false
             },
-            title = { Text(if (target != null) tr("Edit Item Nota", "Edit Receipt Item") else tr("Tambah Item Nota", "Add Receipt Item")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = labelInput,
-                        onValueChange = { labelInput = it },
-                        label = { Text(tr("Nama Item", "Item Name")) },
-                        placeholder = { Text(tr("Misal: Kopi Susu, Beras 5kg", "e.g., Iced Coffee, Rice 5kg")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = priceInput,
-                        onValueChange = { priceInput = AmountExpressionEvaluator.sanitizeInput(it) },
-                        label = { Text(tr("Nominal", "Amount")) },
-                        prefix = { Text("${FormatUtils.currencySymbol(currency)} ") },
-                        visualTransformation = amountVisualTransformation,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cleanLabel = labelInput.trim()
-                        val amt = evalPrice.value
-                        if (cleanLabel.isNotBlank() && evalPrice.isValid && amt > 0L) {
-                            if (target != null) {
-                                itemsState = itemsState.map {
-                                    if (it.id == target.id) it.copy(label = cleanLabel, amount = amt) else it
-                                }
-                            } else {
-                                itemsState = itemsState + ReceiptLineItem(
-                                    id = nextItemId++,
-                                    label = cleanLabel,
-                                    amount = amt,
-                                    selected = true
-                                )
-                            }
-                            editingItemTarget = null
-                            showAddItemDialog = false
-                        }
-                    },
-                    enabled = labelInput.isNotBlank() && evalPrice.isValid && evalPrice.value > 0L
-                ) {
-                    Text(tr("Simpan", "Save"))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        editingItemTarget = null
-                        showAddItemDialog = false
+            onConfirm = { cleanLabel, amt, itemFlow, catId, autoMatchedId ->
+                val targetCats = if (itemFlow == FlowType.IN) inCategories else outCategories
+                val resolvedCat = targetCats.firstOrNull { it.id == catId }
+                if (target != null) {
+                    itemsState = itemsState.map {
+                        if (it.id == target.id) {
+                            it.copy(
+                                label = cleanLabel,
+                                amount = amt,
+                                flowType = itemFlow,
+                                suggestedCategoryId = resolvedCat?.id,
+                                suggestedCategoryName = resolvedCat?.name
+                            )
+                        } else it
                     }
-                ) {
-                    Text(tr("Batal", "Cancel"))
+                    autoItemCategoryIds = autoItemCategoryIds + (target.id to autoMatchedId)
+                } else {
+                    val createdId = nextItemId++
+                    itemsState = itemsState + ReceiptLineItem(
+                        id = createdId,
+                        label = cleanLabel,
+                        amount = amt,
+                        selected = true,
+                        flowType = itemFlow,
+                        suggestedCategoryId = resolvedCat?.id,
+                        suggestedCategoryName = resolvedCat?.name
+                    )
+                    autoItemCategoryIds = autoItemCategoryIds + (createdId to autoMatchedId)
+                    if (itemsState.size >= 2) isBatchMode = true
                 }
+                editingItemTarget = null
+                showAddItemDialog = false
+            }
+        )
+    }
+
+    // Per-Item Quick Flow & Category Picker Dialog
+    if (categoryPickerItem != null) {
+        val targetItem = categoryPickerItem!!
+        ReceiptItemCategoryPickerDialog(
+            item = targetItem,
+            currency = currency,
+            autoCategoryId = autoItemCategoryIds[targetItem.id],
+            inCategories = inCategories,
+            outCategories = outCategories,
+            onDismiss = { categoryPickerItem = null },
+            onCreateCategory = { requestedFlow ->
+                pendingCategoryFlow = requestedFlow
+                creatingCategoryForItemId = targetItem.id
+                categoryPickerItem = null
+                showAddCategoryDialog = true
+            },
+            onSelect = { chosenFlow, chosenCat ->
+                itemsState = itemsState.map {
+                    if (it.id == targetItem.id) {
+                        it.copy(
+                            flowType = chosenFlow,
+                            suggestedCategoryId = chosenCat.id,
+                            suggestedCategoryName = chosenCat.name
+                        )
+                    } else it
+                }
+                categoryPickerItem = null
             }
         )
     }
@@ -1418,13 +1837,15 @@ internal fun ScanReviewContent(
     // Inline Add / Edit Category Dialog (reuses KasFlo's CategoryFormDialog!)
     if (showAddCategoryDialog || editingCategoryTarget != null) {
         val target = editingCategoryTarget
+        val itemTargetId = creatingCategoryForItemId
         CategoryFormDialog(
             initialCategory = target,
-            defaultFlowType = flowType,
+            defaultFlowType = if (itemTargetId != null) pendingCategoryFlow else flowType,
             currency = currency,
             onDismiss = {
                 showAddCategoryDialog = false
                 editingCategoryTarget = null
+                creatingCategoryForItemId = null
             },
             onDelete = if (target != null) {
                 {
@@ -1452,13 +1873,26 @@ internal fun ScanReviewContent(
                             if (catFlow == FlowType.OUT) budget else null
                         )
                         if (createdId != null && createdId > 0L) {
-                            selectedCategoryId = createdId
-                            userManuallyPickedCategory = true
+                            if (itemTargetId != null) {
+                                itemsState = itemsState.map {
+                                    if (it.id == itemTargetId) {
+                                        it.copy(
+                                            flowType = catFlow,
+                                            suggestedCategoryId = createdId,
+                                            suggestedCategoryName = catName
+                                        )
+                                    } else it
+                                }
+                            } else {
+                                selectedCategoryId = createdId
+                                userManuallyPickedCategory = true
+                            }
                         }
                     }
                 }
                 showAddCategoryDialog = false
                 editingCategoryTarget = null
+                creatingCategoryForItemId = null
             }
         )
     }

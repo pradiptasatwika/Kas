@@ -480,9 +480,10 @@ class InAppUpdateManager(private val context: Context) {
             if (bytes <= 0L) return "0 B"
             val kb = 1024.0
             val mb = kb * 1024.0
+            val idLocale = java.util.Locale.forLanguageTag("id-ID")
             return when {
-                bytes >= mb -> String.format(java.util.Locale("id", "ID"), "%.1f MB", bytes / mb)
-                bytes >= kb -> String.format(java.util.Locale("id", "ID"), "%.0f KB", bytes / kb)
+                bytes >= mb -> String.format(idLocale, "%.1f MB", bytes / mb)
+                bytes >= kb -> String.format(idLocale, "%.0f KB", bytes / kb)
                 else -> "$bytes B"
             }
         }

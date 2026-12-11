@@ -4,6 +4,28 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.7] - 2026-12-11
+
+### Ditambahkan
+- **Scan Banyak Item Sekaligus (Multi-Item Receipt & Note Batch Save)**:
+  - Pengurai nota kini mengekstrak banyak baris belanja/catatan sekaligus beserta **Auto Kategori per item** dan deteksi otomatis tipe arus **Uang Masuk / Uang Keluar** per baris.
+  - Dukungan baris produk dua-baris pada struk thermal (nama barang di atas, `qty x harga` di baris berikutnya) serta pemisahan cerdas baris tagihan/topup/transfer (`Tagihan Listrik`, `Topup GoPay`) dari ringkasan total pembayaran.
+  - Layar preview kini memiliki pengalih mode **Banyak Item (Checklist)** vs **1 Total Nota**, ringkasan jumlah item terpilih, tombol **Pilih Semua / Hapus Pilihan**, pill kategori interaktif per item, dan penyimpanan atomik ke database tanpa lampiran foto.
+
+### Diperbaiki
+- **Workflow Unit Test & Zero-Warning Cleanup**: memperbaiki konfigurasi Robolectric unit test (`compileSdk` / SDK 34), memperbarui `actions/cache@v5` di workflow GitHub Actions, serta membersihkan seluruh warning kompilasi Kotlin (ikon `AutoMirrored`, `Locale.forLanguageTag`, dan assertion non-null).
+
+## [1.6] - 2026-12-10
+
+### Diperbaiki
+- **Widget Layar Utama Lebih Fleksibel di Ukuran Kecil**: memperbaiki tata letak widget mini, kotak kompak, dan lebar kompak agar saldo, label buku, serta tombol `+` / `−` tetap proporsional dan terbaca rapi tanpa terpotong di grid layar kecil.
+
+## [1.5] - 2026-12-10
+
+### Ditambahkan
+- **OCR 100% FOSS Ramah F-Droid (Tesseract 5)**: menggantikan modul pengenalan teks non-FOSS dengan `tesseract4android` offline penuh yang kompatibel dengan F-Droid sambil mempertahankan akurasi baca nota dan tulisan tangan.
+- **Pengaturan Bahasa (Bahasa Indonesia / English)**: tambah opsi ganti bahasa langsung di menu **Data → Bahasa Aplikasi** yang memperbarui seluruh tampilan UI, format tanggal, dan widget home screen secara instan.
+
 ## [1.4] - 2026-12-10
 
 ### Ditambahkan

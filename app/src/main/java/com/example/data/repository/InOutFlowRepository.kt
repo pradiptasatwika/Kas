@@ -21,6 +21,7 @@ import com.example.data.local.SampleDataSeeder
 import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePreset
 import com.example.data.local.TransactionEntity
+import com.example.data.ocr.ScannedTransactionBatchItem
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -260,6 +261,42 @@ class InOutFlowRepository(
                     updatedAt = now
                 )
             )
+        }
+    }
+
+    suspend fun saveBatchTransactions(
+        bookId: Long,
+        items: List<ScannedTransactionBatchItem>
+    ) {
+        val valid = items.filter { it.amount > 0L }
+        if (valid.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val allCategories = dao.getAllCategoriesOnce()
+            val validIds = allCategories.map { it.id }.toSet()
+            val defaultInId = allCategories.firstOrNull { it.flowType == FlowType.IN }?.id ?: 0L
+            val defaultOutId = allCategories.firstOrNull { it.flowType == FlowType.OUT }?.id ?: 0L
+            val entities = valid.mapIndexedNotNull { idx, item ->
+                val resolvedCategoryId = item.categoryId?.takeIf { it in validIds }
+                    ?: if (item.flowType == FlowType.IN) defaultInId else defaultOutId
+                if (resolvedCategoryId <= 0L) return@mapIndexedNotNull null
+                val stamp = now + idx
+                TransactionEntity(
+                    bookId = bookId,
+                    categoryId = resolvedCategoryId,
+                    flowType = item.flowType,
+                    amount = item.amount,
+                    txDate = item.txDate,
+                    occurredAt = stamp,
+                    note = item.note.trim(),
+                    attachmentPath = null,
+                    createdAt = stamp,
+                    updatedAt = stamp
+                )
+            }
+            if (entities.isNotEmpty()) {
+                dao.insertTransactions(entities)
+            }
         }
     }
 
