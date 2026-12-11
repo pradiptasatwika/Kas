@@ -1,18 +1,25 @@
 package com.example.ui.components
 
+import android.os.SystemClock
+import android.util.Size as AndroidSize
 import android.view.MotionEvent
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -31,6 +38,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,8 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.ocr.ReceiptDetectionFeedback
+import com.example.data.ocr.ReceiptDetectionStatus
+import com.example.data.ocr.ReceiptFrameDetector
 import kotlinx.coroutines.delay
 import java.io.File
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -56,6 +68,8 @@ import kotlin.math.roundToInt
 class ReceiptCameraController {
     internal var imageCapture: ImageCapture? = null
     internal var camera: Camera? = null
+    internal var autoCaptureCooldownUntilMs: Long = 0L
+    internal val frameDetector = ReceiptFrameDetector()
 
     var hasFlash by mutableStateOf(false)
         internal set
@@ -63,6 +77,13 @@ class ReceiptCameraController {
         internal set
     var isCameraReady by mutableStateOf(false)
         internal set
+    var isAutoDetectSupported by mutableStateOf(true)
+        internal set
+
+    fun pauseAutoCaptureFor(durationMs: Long = 1_800L) {
+        autoCaptureCooldownUntilMs = SystemClock.elapsedRealtime() + durationMs
+        frameDetector.reset()
+    }
 
     fun toggleTorch() {
         val cam = camera ?: return
@@ -110,12 +131,17 @@ fun rememberReceiptCameraController(): ReceiptCameraController {
 }
 
 /**
- * Live CameraX viewfinder with tap-to-focus, torch support, and receipt framing brackets.
+ * Live CameraX viewfinder with tap-to-focus, torch support, real-time offline
+ * receipt detection via ImageAnalysis, animated lock-on brackets, and auto-capture trigger.
  */
 @Composable
 fun ReceiptCameraPreview(
     controller: ReceiptCameraController,
     isCapturing: Boolean,
+    autoCaptureEnabled: Boolean,
+    detectionFeedback: ReceiptDetectionFeedback,
+    onDetectionFeedback: (ReceiptDetectionFeedback) -> Unit,
+    onAutoCaptureTrigger: () -> Unit,
     onCameraError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -123,6 +149,11 @@ fun ReceiptCameraPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val accentColor = MaterialTheme.colorScheme.primary
+
+    val latestAutoCaptureEnabled by rememberUpdatedState(autoCaptureEnabled)
+    val latestIsCapturing by rememberUpdatedState(isCapturing)
+    val latestOnDetectionFeedback by rememberUpdatedState(onDetectionFeedback)
+    val latestOnAutoCaptureTrigger by rememberUpdatedState(onAutoCaptureTrigger)
 
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
 
@@ -142,8 +173,10 @@ fun ReceiptCameraPreview(
 
     DisposableEffect(lifecycleOwner) {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-        val executor = ContextCompat.getMainExecutor(context)
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        val analysisExecutor = Executors.newSingleThreadExecutor()
         var providerRef: ProcessCameraProvider? = null
+        var imageAnalysisRef: ImageAnalysis? = null
 
         val listener = Runnable {
             try {
@@ -158,6 +191,47 @@ fun ReceiptCameraPreview(
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .build()
 
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            AndroidSize(960, 720),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
+
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { analysis ->
+                        imageAnalysisRef = analysis
+                        analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                            try {
+                                val nowMs = SystemClock.elapsedRealtime()
+                                val inCooldown = nowMs < controller.autoCaptureCooldownUntilMs
+                                if (!latestAutoCaptureEnabled || latestIsCapturing || inCooldown) {
+                                    controller.frameDetector.reset()
+                                } else {
+                                    val result = controller.frameDetector.analyzeImageProxy(imageProxy, nowMs)
+                                    if (result != null) {
+                                        mainExecutor.execute {
+                                            if (latestAutoCaptureEnabled && !latestIsCapturing) {
+                                                latestOnDetectionFeedback(result)
+                                                if (result.shouldAutoCapture) {
+                                                    controller.pauseAutoCaptureFor(2_500L)
+                                                    latestOnAutoCaptureTrigger()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } finally {
+                                imageProxy.close()
+                            }
+                        }
+                    }
+
                 val selector = when {
                     cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
                     cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
@@ -170,12 +244,27 @@ fun ReceiptCameraPreview(
                 }
 
                 cameraProvider.unbindAll()
-                val boundCamera = cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    selector,
-                    preview,
-                    imageCapture
-                )
+                val boundCamera = try {
+                    controller.isAutoDetectSupported = true
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        selector,
+                        preview,
+                        imageCapture,
+                        imageAnalysis
+                    )
+                } catch (_: IllegalArgumentException) {
+                    // Graceful fallback on rare legacy hardware supporting max 2 concurrent use cases
+                    controller.isAutoDetectSupported = false
+                    imageAnalysis.clearAnalyzer()
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        selector,
+                        preview,
+                        imageCapture
+                    )
+                }
 
                 controller.imageCapture = imageCapture
                 controller.camera = boundCamera
@@ -188,17 +277,21 @@ fun ReceiptCameraPreview(
             }
         }
 
-        cameraProviderFuture.addListener(listener, executor)
+        cameraProviderFuture.addListener(listener, mainExecutor)
 
         onDispose {
             controller.setTorchOff()
             controller.imageCapture = null
             controller.camera = null
             controller.isCameraReady = false
+            controller.frameDetector.reset()
             try {
+                imageAnalysisRef?.clearAnalyzer()
                 providerRef?.unbindAll()
             } catch (_: Exception) {
                 // Ignore unbind errors on teardown
+            } finally {
+                analysisExecutor.shutdownNow()
             }
         }
     }
@@ -212,6 +305,27 @@ fun ReceiptCameraPreview(
             repeatMode = RepeatMode.Reverse
         ),
         label = "sweepFraction"
+    )
+
+    val animatedLockProgress by animateFloatAsState(
+        targetValue = if (autoCaptureEnabled) detectionFeedback.lockProgress else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "lockProgress"
+    )
+
+    val targetBracketColor = when {
+        isCapturing -> accentColor
+        !autoCaptureEnabled -> Color.White
+        detectionFeedback.status == ReceiptDetectionStatus.LOCKED -> Color(0xFF34D399)
+        detectionFeedback.status == ReceiptDetectionStatus.LOCKING -> Color(0xFF34D399)
+        detectionFeedback.status == ReceiptDetectionStatus.HOLD_STILL -> Color(0xFFFBBF24)
+        detectionFeedback.status == ReceiptDetectionStatus.TOO_DARK -> Color(0xFFFB7185)
+        else -> Color.White
+    }
+    val animatedBracketColor by animateColorAsState(
+        targetValue = targetBracketColor,
+        animationSpec = tween(durationMillis = 180),
+        label = "bracketColor"
     )
 
     Box(modifier = modifier) {
@@ -239,7 +353,7 @@ fun ReceiptCameraPreview(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Subtle receipt guide brackets & laser line overlay
+        // Receipt guide brackets, lock-on progress frame & laser line overlay
         Canvas(modifier = Modifier.fillMaxSize()) {
             val frameWidth = size.width * 0.84f
             val frameHeight = size.height * 0.62f
@@ -255,19 +369,20 @@ fun ReceiptCameraPreview(
             drawRect(maskColor, Offset(0f, top), Size(left, frameHeight))
             drawRect(maskColor, Offset(right, top), Size(size.width - right, frameHeight))
 
-            // Subtle inner border
+            // Subtle inner border (glows softly when receipt is detected)
+            val borderAlpha = if (detectionFeedback.documentDetected && autoCaptureEnabled) 0.55f else 0.25f
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.25f),
+                color = animatedBracketColor.copy(alpha = borderAlpha),
                 topLeft = Offset(left, top),
                 size = Size(frameWidth, frameHeight),
                 cornerRadius = CornerRadius(24f, 24f),
-                style = Stroke(width = 2f)
+                style = Stroke(width = if (detectionFeedback.documentDetected && autoCaptureEnabled) 3.5f else 2f)
             )
 
             // Crisp corner brackets
-            val cornerLen = 44f
-            val strokePx = 7f
-            val bracketColor = if (isCapturing) accentColor else Color.White
+            val cornerLen = 46f
+            val strokePx = if (detectionFeedback.documentDetected && autoCaptureEnabled) 8.5f else 7f
+            val bracketColor = animatedBracketColor
 
             // Top-left
             drawLine(bracketColor, Offset(left, top + cornerLen), Offset(left, top), strokePx, StrokeCap.Round)
@@ -282,22 +397,48 @@ fun ReceiptCameraPreview(
             drawLine(bracketColor, Offset(right - cornerLen, bottom), Offset(right, bottom), strokePx, StrokeCap.Round)
             drawLine(bracketColor, Offset(right, bottom - cornerLen), Offset(right, bottom), strokePx, StrokeCap.Round)
 
+            // Steady auto-capture lock progress bar along the bottom edge of the viewfinder box
+            if (autoCaptureEnabled && animatedLockProgress > 0.02f) {
+                val barMargin = 28f
+                val barWidth = (frameWidth - barMargin * 2f).coerceAtLeast(24f)
+                val barY = bottom - 18f
+                drawLine(
+                    color = Color.White.copy(alpha = 0.22f),
+                    start = Offset(left + barMargin, barY),
+                    end = Offset(left + barMargin + barWidth, barY),
+                    strokeWidth = 6f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF34D399),
+                    start = Offset(left + barMargin, barY),
+                    end = Offset(left + barMargin + barWidth * animatedLockProgress, barY),
+                    strokeWidth = 6f,
+                    cap = StrokeCap.Round
+                )
+            }
+
             // Animated horizontal scan beam
-            val beamY = top + 16f + (frameHeight - 32f) * sweepFraction
+            val beamY = top + 16f + (frameHeight - 40f) * sweepFraction
+            val beamAccent = if (detectionFeedback.documentDetected && autoCaptureEnabled) {
+                Color(0xFF34D399)
+            } else {
+                accentColor
+            }
             drawRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        accentColor.copy(alpha = if (isCapturing) 0.9f else 0.55f),
-                        Color.White.copy(alpha = if (isCapturing) 0.95f else 0.7f),
-                        accentColor.copy(alpha = if (isCapturing) 0.9f else 0.55f),
+                        beamAccent.copy(alpha = if (isCapturing || detectionFeedback.documentDetected) 0.9f else 0.55f),
+                        Color.White.copy(alpha = if (isCapturing || detectionFeedback.documentDetected) 0.95f else 0.7f),
+                        beamAccent.copy(alpha = if (isCapturing || detectionFeedback.documentDetected) 0.9f else 0.55f),
                         Color.Transparent
                     ),
                     startX = left,
                     endX = right
                 ),
                 topLeft = Offset(left + 12f, beamY - 2f),
-                size = Size(frameWidth - 24f, if (isCapturing) 5f else 3f)
+                size = Size(frameWidth - 24f, if (isCapturing || detectionFeedback.documentDetected) 5f else 3f)
             )
         }
 

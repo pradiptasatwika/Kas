@@ -100,6 +100,7 @@ class AppPreferences(private val context: Context) {
         val FONT_SIZE = stringPreferencesKey("font_size")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val INITIAL_SEEDED = booleanPreferencesKey("initial_seeded")
+        val CATEGORIES_V2_BACKFILLED = booleanPreferencesKey("categories_v2_backfilled")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
         val WIDGET_BALANCE_SCOPE = stringPreferencesKey("widget_balance_scope")
@@ -126,6 +127,10 @@ class AppPreferences(private val context: Context) {
 
     val initialSeeded: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.INITIAL_SEEDED] ?: false
+    }
+
+    val categoriesV2Backfilled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CATEGORIES_V2_BACKFILLED] ?: false
     }
 
     val githubRepo: Flow<String> = context.dataStore.data.map { prefs ->
@@ -183,6 +188,12 @@ class AppPreferences(private val context: Context) {
     suspend fun setInitialSeeded(seeded: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.INITIAL_SEEDED] = seeded
+        }
+    }
+
+    suspend fun setCategoriesV2Backfilled(backfilled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CATEGORIES_V2_BACKFILLED] = backfilled
         }
     }
 

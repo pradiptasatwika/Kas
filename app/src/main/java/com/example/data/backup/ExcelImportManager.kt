@@ -1020,31 +1020,44 @@ object ExcelImportManager {
     fun guessCategoryVisuals(categoryName: String, flowType: String): Pair<String, String> {
         val c = categoryName.lowercase(Locale.US)
         return when {
-            c.contains("makan") || c.contains("minum") || c.contains("food") || c.contains("resto") ->
-                "restaurant" to "#F97316"
+            (c.contains("minum") || c.contains("drink") || c.contains("beverage") || c.contains("teh") || c.contains("jus") || c.contains("boba")) &&
+                !c.contains("makan") ->
+                "local_drink" to "#0284C7"
             c.contains("kopi") || c.contains("kafe") || c.contains("nongkrong") || c.contains("coffee") ->
                 "local_cafe" to "#B45309"
+            c.contains("makan") || c.contains("food") || c.contains("resto") || c.contains("kuliner") ->
+                "restaurant" to "#EA580C"
+            c.contains("pakaian") || c.contains("fashion") || c.contains("baju") || c.contains("outfit") ||
+                c.contains("kemeja") || c.contains("celana") || c.contains("sepatu") || c.contains("apparel") || c.contains("hijab") ->
+                "checkroom" to "#DB2777"
+            c.contains("perawatan") || c.contains("kosmetik") || c.contains("skincare") || c.contains("kecantikan") ||
+                c.contains("salon") || c.contains("cosmetic") || c.contains("personal care") ->
+                "spa" to "#E11D48"
+            c.contains("elektronik") || c.contains("gadget") || c.contains("hobi") || c.contains("hobby") ||
+                c.contains("gaming") || c.contains("laptop") || c.contains("handphone") ->
+                "devices" to "#0891B2"
+            c.contains("didik") || c.contains("sekolah") || c.contains("kursus") || c.contains("buku") ||
+                c.contains("atk") || c.contains("alat tulis") || c.contains("kuliah") || c.contains("education") ->
+                "school" to "#4F46E5"
             c.contains("transport") || c.contains("bensin") || c.contains("ojek") || c.contains("grab") || c.contains("parkir") || c.contains("tol") ->
-                "directions_car" to "#3B82F6"
+                "directions_car" to "#2563EB"
             c.contains("belanja") || c.contains("shop") || c.contains("sembako") || c.contains("mart") ->
-                "shopping_bag" to "#EC4899"
+                "shopping_bag" to "#DB2777"
             c.contains("tagihan") || c.contains("listrik") || c.contains("air") || c.contains("internet") || c.contains("pulsa") || c.contains("sewa") || c.contains("kos") ->
-                "receipt" to "#8B5CF6"
+                "receipt_long" to "#7C3AED"
             c.contains("sehat") || c.contains("obat") || c.contains("dokter") || c.contains("apotek") || c.contains("health") ->
-                "medical_services" to "#06B6D4"
+                "medical_services" to "#0891B2"
             c.contains("gaji") || c.contains("salary") || c.contains("upah") ->
-                "payments" to "#10B981"
+                "payments" to "#059669"
             c.contains("proyek") || c.contains("freelance") || c.contains("usaha") || c.contains("bisnis") || c.contains("jual") ->
                 "work" to "#0D9488"
             c.contains("bonus") || c.contains("hadiah") || c.contains("thr") || c.contains("dividen") ->
-                "card_giftcard" to "#F59E0B"
+                "card_giftcard" to "#D97706"
             c.contains("tabung") || c.contains("invest") || c.contains("saving") ->
-                "savings" to "#0EA5E9"
+                "savings" to "#0284C7"
             c.contains("hibur") || c.contains("nonton") || c.contains("game") || c.contains("libur") ->
-                "movie" to "#A855F7"
-            c.contains("didik") || c.contains("sekolah") || c.contains("kursus") || c.contains("buku") ->
-                "school" to "#6366F1"
-            flowType == FlowType.IN -> "trending_up" to "#10B981"
+                "flight" to "#7C3AED"
+            flowType == FlowType.IN -> "trending_up" to "#059669"
             else -> "category" to "#64748B"
         }
     }

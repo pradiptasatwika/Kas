@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -45,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,12 +61,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -73,6 +79,8 @@ import com.example.R
 import com.example.data.local.CategoryEntity
 import com.example.data.ocr.OfflineReceiptScanner
 import com.example.data.ocr.ParsedReceiptResult
+import com.example.data.ocr.ReceiptDetectionFeedback
+import com.example.data.ocr.ReceiptDetectionStatus
 import com.example.data.ocr.ScannedTransactionBatchItem
 import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.ReceiptCameraController
@@ -113,6 +121,7 @@ fun ReceiptScannerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scanner = remember(context) { OfflineReceiptScanner(context.applicationContext) }
     val cameraController = rememberReceiptCameraController()
@@ -147,10 +156,18 @@ fun ReceiptScannerDialog(
     var step by remember { mutableStateOf<ScannerScreenStep>(ScannerScreenStep.Camera) }
     var isCapturingPhoto by remember { mutableStateOf(false) }
     var preferHighContrast by remember { mutableStateOf(false) }
+    var autoCaptureEnabled by remember { mutableStateOf(true) }
+    var detectionFeedback by remember { mutableStateOf(ReceiptDetectionFeedback()) }
     var scannerError by remember { mutableStateOf<String?>(null) }
     var isSavingAttachment by remember { mutableStateOf(false) }
 
     val appLanguage = LocalAppLanguage.current
+
+    fun returnToCamera(cooldownMs: Long = 1_800L) {
+        detectionFeedback = ReceiptDetectionFeedback()
+        cameraController.pauseAutoCaptureFor(cooldownMs)
+        step = ScannerScreenStep.Camera
+    }
 
     fun runOcrOnUri(uri: Uri, highContrast: Boolean) {
         scannerError = null
@@ -170,7 +187,7 @@ fun ReceiptScannerDialog(
                     "Gagal membaca nota. Coba ambil foto lebih jelas.",
                     "Failed to read receipt. Try taking a clearer photo."
                 )
-                step = ScannerScreenStep.Camera
+                returnToCamera()
             }
         }
     }
@@ -189,8 +206,11 @@ fun ReceiptScannerDialog(
         )
     }
 
-    fun captureFromLiveCamera() {
-        if (isCapturingPhoto) return
+    fun captureFromLiveCamera(triggeredByAutoDetect: Boolean = false) {
+        if (isCapturingPhoto || step !is ScannerScreenStep.Camera) return
+        if (triggeredByAutoDetect) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
         isCapturingPhoto = true
         scannerError = null
         val scanDir = File(context.cacheDir, "ocr_scans").apply { if (!exists()) mkdirs() }
@@ -203,10 +223,13 @@ fun ReceiptScannerDialog(
             onCaptured = { savedFile ->
                 isCapturingPhoto = false
                 cameraController.setTorchOff()
+                detectionFeedback = ReceiptDetectionFeedback()
                 runOcrOnUri(Uri.fromFile(savedFile), preferHighContrast)
             },
             onError = { msg ->
                 isCapturingPhoto = false
+                detectionFeedback = ReceiptDetectionFeedback()
+                cameraController.pauseAutoCaptureFor(1_200L)
                 scannerError = msg
             }
         )
@@ -221,7 +244,7 @@ fun ReceiptScannerDialog(
     ) {
         BackHandler {
             if (step is ScannerScreenStep.Review) {
-                step = ScannerScreenStep.Camera
+                returnToCamera()
             } else {
                 onDismiss()
             }
@@ -234,10 +257,21 @@ fun ReceiptScannerDialog(
                     cameraController = cameraController,
                     isCapturingPhoto = isCapturingPhoto,
                     preferHighContrast = preferHighContrast,
+                    autoCaptureEnabled = autoCaptureEnabled,
+                    detectionFeedback = detectionFeedback,
                     errorMessage = scannerError,
                     onToggleHighContrast = { preferHighContrast = !preferHighContrast },
+                    onToggleAutoCapture = {
+                        autoCaptureEnabled = !autoCaptureEnabled
+                        detectionFeedback = ReceiptDetectionFeedback()
+                        if (autoCaptureEnabled) {
+                            cameraController.pauseAutoCaptureFor(450L)
+                        }
+                    },
+                    onDetectionFeedback = { feedback -> detectionFeedback = feedback },
+                    onAutoCaptureTrigger = { captureFromLiveCamera(triggeredByAutoDetect = true) },
                     onRequestPermission = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onCapture = { captureFromLiveCamera() },
+                    onCapture = { captureFromLiveCamera(triggeredByAutoDetect = false) },
                     onOpenGallery = { launchGallery() },
                     onCameraError = { scannerError = it },
                     onClose = onDismiss
@@ -248,7 +282,7 @@ fun ReceiptScannerDialog(
                 ScanningProgressContent(
                     imageUri = current.imageUri,
                     highContrast = preferHighContrast,
-                    onCancel = { step = ScannerScreenStep.Camera }
+                    onCancel = { returnToCamera() }
                 )
             }
 
@@ -261,7 +295,7 @@ fun ReceiptScannerDialog(
                     inCategories = inCategories,
                     outCategories = outCategories,
                     isSavingAttachment = isSavingAttachment,
-                    onRetakeCamera = { step = ScannerScreenStep.Camera },
+                    onRetakeCamera = { returnToCamera() },
                     onPickAnotherGallery = { launchGallery() },
                     onRescanContrastToggle = { nextHighContrast ->
                         preferHighContrast = nextHighContrast
@@ -312,8 +346,13 @@ private fun CameraCaptureContent(
     cameraController: ReceiptCameraController,
     isCapturingPhoto: Boolean,
     preferHighContrast: Boolean,
+    autoCaptureEnabled: Boolean,
+    detectionFeedback: ReceiptDetectionFeedback,
     errorMessage: String?,
     onToggleHighContrast: () -> Unit,
+    onToggleAutoCapture: () -> Unit,
+    onDetectionFeedback: (ReceiptDetectionFeedback) -> Unit,
+    onAutoCaptureTrigger: () -> Unit,
     onRequestPermission: () -> Unit,
     onCapture: () -> Unit,
     onOpenGallery: () -> Unit,
@@ -329,6 +368,10 @@ private fun CameraCaptureContent(
             ReceiptCameraPreview(
                 controller = cameraController,
                 isCapturing = isCapturingPhoto,
+                autoCaptureEnabled = autoCaptureEnabled,
+                detectionFeedback = detectionFeedback,
+                onDetectionFeedback = onDetectionFeedback,
+                onAutoCaptureTrigger = onAutoCaptureTrigger,
                 onCameraError = onCameraError,
                 modifier = Modifier.fillMaxSize()
             )
@@ -512,20 +555,116 @@ private fun CameraCaptureContent(
                     }
                 }
 
-                Surface(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
-                ) {
-                    Text(
-                        text = tr(
-                            "Posisikan nota / tulisan di bingkai • ketuk layar untuk fokus",
-                            "Align receipt / note in frame • tap screen to focus"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                val statusVisual = when {
+                    !cameraController.isAutoDetectSupported -> Triple(
+                        Color.Black.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.16f),
+                        tr(
+                            "Posisikan nota di bingkai • ketuk tombol untuk jepret",
+                            "Align receipt in frame • tap shutter to capture"
+                        )
                     )
+                    !autoCaptureEnabled -> Triple(
+                        Color.Black.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.16f),
+                        tr(
+                            "Mode Manual • ketuk tombol di bawah untuk jepret",
+                            "Manual Mode • tap shutter below to capture"
+                        )
+                    )
+                    detectionFeedback.status == ReceiptDetectionStatus.LOCKED ||
+                        detectionFeedback.status == ReceiptDetectionStatus.LOCKING -> Triple(
+                        Color(0xFF064E3B).copy(alpha = 0.84f),
+                        Color(0xFF34D399),
+                        tr(
+                            "Nota terdeteksi • mengambil foto otomatis...",
+                            "Receipt detected • auto-capturing..."
+                        )
+                    )
+                    detectionFeedback.status == ReceiptDetectionStatus.HOLD_STILL -> Triple(
+                        Color(0xFF78350F).copy(alpha = 0.82f),
+                        Color(0xFFFBBF24),
+                        tr(
+                            "Nota terdeteksi • tahan sebentar agar tajam",
+                            "Receipt detected • hold steady to snap"
+                        )
+                    )
+                    detectionFeedback.status == ReceiptDetectionStatus.TOO_DARK -> Triple(
+                        Color(0xFF881337).copy(alpha = 0.82f),
+                        Color(0xFFFB7185),
+                        tr(
+                            "Cahaya kurang • nyalakan flash agar nota terbaca",
+                            "Low light • turn on flash to detect receipt"
+                        )
+                    )
+                    else -> Triple(
+                        Color.Black.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.18f),
+                        tr(
+                            "Arahkan ke nota / tulisan • jepret otomatis aktif",
+                            "Point at receipt / note • auto-capture active"
+                        )
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = statusVisual.first,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, statusVisual.second),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        Text(
+                            text = statusVisual.third,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+
+                    if (cameraController.isAutoDetectSupported) {
+                        Surface(
+                            color = if (autoCaptureEnabled) {
+                                Color(0xFF059669).copy(alpha = 0.9f)
+                            } else {
+                                Color.White.copy(alpha = 0.18f)
+                            },
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(
+                                1.dp,
+                                if (autoCaptureEnabled) Color(0xFF34D399) else Color.White.copy(alpha = 0.28f)
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .clickable(onClick = onToggleAutoCapture)
+                                .testTag("scanner_auto_capture_toggle")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (autoCaptureEnabled) Icons.Rounded.AutoAwesome else Icons.Rounded.TouchApp,
+                                    contentDescription = stringResource(R.string.cd_toggle_auto_capture),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (autoCaptureEnabled) tr("Auto", "Auto") else tr("Manual", "Manual"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

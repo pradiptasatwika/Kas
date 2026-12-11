@@ -41,4 +41,5 @@
     <string name="cd_toggle_flash">Nyalakan atau matikan lampu kilat kamera</string>
     <string name="cd_capture_receipt">Ambil foto nota untuk dipindai</string>
     <string name="cd_pick_receipt_gallery">Pilih foto nota dari galeri</string>
+    <string name="cd_toggle_auto_capture">Aktifkan atau matikan jepret otomatis saat nota terdeteksi</string>
 </resources>

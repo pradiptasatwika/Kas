@@ -147,55 +147,330 @@ object ReceiptOcrParser {
         "tokopedia" to "Tokopedia",
         "gramedia" to "Gramedia",
         "mr.diy" to "MR.DIY",
-        "mr diy" to "MR.DIY"
+        "mr diy" to "MR.DIY",
+        "uniqlo" to "Uniqlo",
+        "matahari" to "Matahari Dept Store",
+        "ramayana" to "Ramayana",
+        "sociolla" to "Sociolla",
+        "erafone" to "Erafone",
+        "ibox" to "iBox"
     )
 
-    private val outCategoryKeywords: Map<String, List<String>> = mapOf(
-        "kopi" to listOf(
-            "kopi", "coffee", "cafe", "kafe", "latte", "americano", "espresso",
-            "cappuccino", "matcha", "boba", "mixue", "starbucks", "kenangan",
-            "janji jiwa", "fore", "chatime", "haus", "nongkrong", "teh tarik"
+    private data class WeightedKeyword(
+        val phrase: String,
+        val weight: Int
+    )
+
+    private data class CategoryThemeRule(
+        val themeId: String,
+        val categoryNameAliases: List<String>,
+        val excludedCategoryTokens: List<String> = emptyList(),
+        val keywords: List<WeightedKeyword>
+    )
+
+    private val posAbbreviationMap: Map<String, String> = mapOf(
+        // Makanan (Warung / Resto / Minimarket POS)
+        "ng" to "nasi goreng makanan",
+        "nasgor" to "nasi goreng makanan",
+        "ns" to "nasi",
+        "nsi" to "nasi",
+        "aym" to "ayam",
+        "grg" to "goreng",
+        "gor" to "goreng",
+        "bkr" to "bakar",
+        "gpr" to "geprek",
+        "gprk" to "geprek",
+        "bkso" to "bakso",
+        "indm" to "indomie mie makanan",
+        "migor" to "mie goreng makanan",
+        "mgor" to "mie goreng makanan",
+        "kwet" to "kwetiau",
+        "mrtb" to "martabak",
+        "mrab" to "martabak",
+        "rnd" to "rendang",
+        "pcl" to "pecel",
+        "rti" to "roti",
+        "snk" to "snack",
+        "bskt" to "biskuit",
+        "nug" to "nugget",
+        "ssg" to "sosis",
+        "pgst" to "pangsit",
+        "slad" to "salad",
+        "kntg" to "kentang goreng",
+        // Minuman (Minimarket / Resto / Kafe POS)
+        "amdk" to "air mineral minuman",
+        "mnrl" to "air mineral minuman",
+        "lemin" to "le minerale minuman",
+        "thp" to "teh pucuk minuman",
+        "tbtl" to "teh botol minuman",
+        "esteh" to "es teh minuman",
+        "kopsu" to "kopi susu minuman",
+        "kps" to "kopi susu minuman",
+        "kop" to "kopi minuman",
+        "kpi" to "kopi minuman",
+        "amer" to "americano kopi minuman",
+        "capp" to "cappuccino kopi minuman",
+        "capuc" to "cappuccino kopi minuman",
+        "mch" to "matcha minuman",
+        "uht" to "susu uht minuman",
+        "ygt" to "yogurt minuman",
+        "pocari" to "pocari sweat minuman",
+        "floridina" to "floridina minuman",
+        // Pakaian & Fashion
+        "kmj" to "kemeja pakaian",
+        "cln" to "celana pakaian",
+        "sptu" to "sepatu pakaian",
+        "spt" to "sepatu pakaian",
+        "jket" to "jaket pakaian",
+        "swtr" to "sweater pakaian",
+        "tshrt" to "kaos baju pakaian",
+        "sndl" to "sandal pakaian",
+        "hjb" to "hijab pakaian",
+        "krdg" to "kerudung hijab pakaian",
+        "gms" to "gamis pakaian",
+        "jns" to "jeans celana pakaian",
+        "kki" to "kaus kaki pakaian",
+        // Pendidikan, Buku & Alat Tulis
+        "atk" to "alat tulis pendidikan",
+        "bku" to "buku pendidikan",
+        "plp" to "pulpen alat tulis",
+        "pnsl" to "pensil alat tulis",
+        "stbl" to "stabilo alat tulis",
+        "spdl" to "spidol alat tulis",
+        "hvs" to "kertas hvs alat tulis",
+        "fc" to "fotokopi pendidikan",
+        "mtrai" to "materai alat tulis",
+        // Elektronik, Gadget & Hobi
+        "cbl" to "kabel elektronik",
+        "kbl" to "kabel elektronik",
+        "chrg" to "charger elektronik",
+        "adp" to "adaptor charger elektronik",
+        "tws" to "earphone tws elektronik",
+        "hf" to "headset earphone elektronik",
+        "pb" to "powerbank elektronik",
+        "fd" to "flashdisk elektronik",
+        "mmc" to "memory card elektronik",
+        "btr" to "baterai elektronik",
+        "kbd" to "keyboard elektronik",
+        "mse" to "mouse elektronik",
+        // Perawatan Diri & Kosmetik
+        "fw" to "facial wash skincare",
+        "fwash" to "facial wash skincare",
+        "sfw" to "sabun wajah skincare",
+        "shmp" to "shampoo perawatan",
+        "cond" to "conditioner perawatan",
+        "deod" to "deodoran perawatan",
+        "deo" to "deodoran perawatan",
+        "sunsc" to "sunscreen skincare",
+        "spf" to "sunscreen skincare",
+        "lipt" to "liptint kosmetik",
+        "lpstk" to "lipstik kosmetik",
+        "bdk" to "bedak kosmetik",
+        "prf" to "parfum kosmetik",
+        "edp" to "parfum kosmetik",
+        "skcr" to "skincare kosmetik",
+        "srm" to "serum skincare",
+        "tnr" to "toner skincare",
+        "ltn" to "body lotion perawatan",
+        // Transportasi & Umum POS
+        "pkir" to "parkir transportasi",
+        "prk" to "parkir transportasi",
+        "bnsn" to "bensin transportasi"
+    )
+
+    private fun kw(phrase: String, weight: Int = if (phrase.length >= 5) 6 else 4) =
+        WeightedKeyword(phrase, weight)
+
+    private val outCategoryRules: List<CategoryThemeRule> = listOf(
+        CategoryThemeRule(
+            themeId = "kopi",
+            categoryNameAliases = listOf("kopi", "kafe", "cafe", "nongkrong", "coffee", "ngopi"),
+            keywords = listOf(
+                kw("kopi kenangan", 10), kw("fore coffee", 10), kw("janji jiwa", 10),
+                kw("starbucks", 10), kw("mixue", 8), kw("chatime", 8), kw("haus", 6),
+                kw("americano", 8), kw("cappuccino", 8), kw("espresso", 8), kw("latte", 7),
+                kw("kopi susu", 9), kw("kopi", 8), kw("coffee", 8), kw("cafe", 7), kw("kafe", 7),
+                kw("matcha", 6), kw("boba", 6), kw("nongkrong", 6), kw("teh tarik", 6)
+            )
         ),
-        "makan" to listOf(
-            "makan", "minum", "resto", "restoran", "warung", "warteg", "bakso",
-            "mie", "mi ", "nasi", "ayam", "soto", "sate", "padang", "geprek",
-            "seblak", "roti", "bakery", "kue", "gorengan", "pecel", "bubur",
-            "burger", "pizza", "sushi", "ramen", "mcd", "kfc", "hokben",
-            "solaria", "gofood", "grabfood", "shopeefood", "es teh", "jus",
-            "air mineral", "snack", "jajanan", "sarapan", "lunch", "dinner",
-            "kuliner", "kantin", "catering"
+        CategoryThemeRule(
+            themeId = "minuman",
+            categoryNameAliases = listOf("minuman", "minum", "drink", "drinks", "beverage", "beverages", "teh", "jus", "boba"),
+            excludedCategoryTokens = listOf("makan", "kopi", "kafe", "cafe", "nongkrong"),
+            keywords = listOf(
+                kw("air mineral", 9), kw("le minerale", 9), kw("aqua", 8), kw("ades", 7),
+                kw("cleo", 7), kw("pristine", 7), kw("vit ", 6), kw("club ", 6),
+                kw("es teh", 9), kw("teh botol", 9), kw("teh pucuk", 9), kw("pucuk harum", 9),
+                kw("frestea", 8), kw("fruit tea", 8), kw("sosro", 8), kw("ichitan", 8),
+                kw("coca cola", 8), kw("coke", 7), kw("sprite", 8), kw("fanta", 8), kw("pepsi", 8),
+                kw("pocari", 9), kw("mizone", 8), kw("isoplus", 8), kw("hydro coco", 8),
+                kw("floridina", 8), kw("buavita", 8), kw("pulpy", 8), kw("good day", 8), kw("golda", 8),
+                kw("ultra milk", 8), kw("susu uht", 8), kw("bear brand", 8), kw("yakult", 8), kw("cimory", 7),
+                kw("yogurt", 7), kw("jus", 7), kw("juice", 7), kw("boba", 8), kw("matcha", 7),
+                kw("kopi kenangan", 9), kw("fore coffee", 9), kw("janji jiwa", 9), kw("starbucks", 9),
+                kw("mixue", 8), kw("chatime", 8), kw("kopi susu", 9), kw("kopi", 7), kw("coffee", 7),
+                kw("latte", 7), kw("americano", 8), kw("cappuccino", 8), kw("espresso", 8),
+                kw("es jeruk", 9), kw("es campur", 8), kw("es kelapa", 8), kw("minuman", 8), kw("minum", 6),
+                kw("teh manis", 8), kw("teh tawar", 8), kw("lemon tea", 8), kw("thai tea", 8),
+                kw("sirup", 6), kw("susu kotak", 8)
+            )
         ),
-        "transport" to listOf(
-            "bensin", "bbm", "pertamina", "pertalite", "pertamax", "solar", "dex",
-            "spbu", "shell", "bp ", "parkir", "parking", "tol", "e-toll",
-            "gojek", "goride", "gocar", "grab", "grabbike", "grabcar", "ojol",
-            "maxim", "bluebird", "taksi", "taxi", "kereta", "kai", "krl",
-            "mrt", "lrt", "transjakarta", "bus", "tiket", "pesawat", "bengkel",
-            "servis motor", "servis mobil", "oli", "tambal ban", "cuci motor", "cuci mobil"
+        CategoryThemeRule(
+            themeId = "makanan",
+            categoryNameAliases = listOf("makanan", "makan", "food", "dining", "resto", "kuliner", "sarapan", "lunch", "dinner", "lauk"),
+            keywords = listOf(
+                kw("nasi goreng", 9), kw("nasi uduk", 9), kw("nasi padang", 9), kw("nasi rames", 9),
+                kw("nasi", 7), kw("ayam goreng", 9), kw("ayam geprek", 9), kw("ayam bakar", 9),
+                kw("ayam", 7), kw("bebek", 7), kw("ikan bakar", 8), kw("lele", 7),
+                kw("bakso", 9), kw("soto", 9), kw("sate", 9), kw("rawon", 9), kw("rendang", 8),
+                kw("gado gado", 9), kw("pecel", 8), kw("seblak", 8), kw("martabak", 9),
+                kw("kwetiau", 8), kw("bihun", 8), kw("mie goreng", 9), kw("mie ayam", 9),
+                kw("indomie", 8), kw("pop mie", 8), kw("mie sedaap", 8), kw("mie", 7), kw("mi ", 6),
+                kw("bubur", 8), kw("siomay", 8), kw("batagor", 8), kw("pempek", 8),
+                kw("roti tawar", 7), kw("sari roti", 7), kw("roti", 6), kw("bakery", 7), kw("kue", 6), kw("donat", 7),
+                kw("burger", 8), kw("pizza", 8), kw("sushi", 8), kw("ramen", 8), kw("udon", 8), kw("bento", 8),
+                kw("mcd", 8), kw("mcdonald", 8), kw("kfc", 8), kw("hokben", 8), kw("solaria", 8),
+                kw("yoshinoya", 8), kw("richese", 8), kw("marugame", 8), kw("gofood", 7), kw("grabfood", 7), kw("shopeefood", 7),
+                kw("warung", 7), kw("warteg", 8), kw("resto", 7), kw("restoran", 8), kw("kantin", 7), kw("catering", 7),
+                kw("gorengan", 8), kw("lumpia", 7), kw("nugget", 7), kw("sosis", 7),
+                kw("snack", 6), kw("biskuit", 6), kw("chitato", 7), kw("oreo", 6), kw("kerupuk", 6),
+                kw("sarapan", 7), kw("makan siang", 8), kw("makan malam", 8), kw("makan", 7), kw("kuliner", 7),
+                kw("geprek", 8), kw("padang", 7), kw("lalapan", 8)
+            )
         ),
-        "belanja" to listOf(
-            "indomaret", "alfamart", "alfamidi", "superindo", "hypermart",
-            "transmart", "lotte", "minimarket", "supermarket", "swalayan",
-            "pasar", "beras", "telur", "minyak goreng", "gula", "sabun",
-            "shampoo", "sampo", "detergen", "deterjen", "galon", "aqua", "gas",
-            "lpg", "sayur", "buah", "daging", "ikan", "tempe", "tahu",
-            "bumbu", "tisu", "tissue", "susu", "popok", "diapers", "shopee",
-            "tokopedia", "lazada", "blibli", "mr.diy", "mr diy", "baju",
-            "sepatu", "celana", "belanja"
+        CategoryThemeRule(
+            themeId = "pakaian",
+            categoryNameAliases = listOf("pakaian", "fashion", "baju", "outfit", "apparel", "busana", "sandang", "clothing", "sepatu"),
+            keywords = listOf(
+                kw("kemeja", 10), kw("kaos", 10), kw("t-shirt", 10), kw("tshirt", 10), kw("celana", 10),
+                kw("jeans", 10), kw("chino", 9), kw("rok", 8), kw("dress", 9), kw("gamis", 10),
+                kw("jaket", 10), kw("hoodie", 10), kw("sweater", 10), kw("cardigan", 9), kw("blazer", 9),
+                kw("hijab", 10), kw("jilbab", 10), kw("kerudung", 10), kw("pashmina", 9),
+                kw("sepatu", 10), kw("sneakers", 10), kw("sandal", 9), kw("kaus kaki", 10), kw("kaos kaki", 10),
+                kw("topi", 8), kw("ikat pinggang", 9), kw("gesper", 8), kw("tas selempang", 8), kw("ransel", 8),
+                kw("dompet", 7), kw("baju", 10), kw("pakaian", 10), kw("fashion", 10), kw("outfit", 10),
+                kw("uniqlo", 9), kw("zara", 9), kw("h&m", 9), kw("matahari", 7), kw("erigo", 9),
+                kw("batik", 9), kw("piyama", 9), kw("daster", 9), kw("underwear", 9), kw("singlet", 9)
+            )
         ),
-        "tagihan" to listOf(
-            "pln", "listrik", "token", "pdam", "air pam", "wifi", "internet",
-            "indihome", "biznet", "firstmedia", "myrepublic", "pulsa", "paket data",
-            "kuota", "telkomsel", "indosat", "xl ", "tri ", "smartfren", "by.u",
-            "bpjs", "asuransi", "cicilan", "kredit", "angsuran", "sewa", "kos",
-            "kost", "kontrakan", "iuran", "pajak", "pbb", "stnk", "tagihan",
-            "netflix", "spotify", "youtube", "icloud", "google one", "topup"
+        CategoryThemeRule(
+            themeId = "pendidikan",
+            categoryNameAliases = listOf("pendidikan", "buku", "atk", "alat tulis", "sekolah", "kuliah", "kursus", "edukasi", "education", "stationery"),
+            keywords = listOf(
+                kw("alat tulis", 10), kw("atk", 10), kw("buku tulis", 10), kw("buku catatan", 10),
+                kw("buku", 9), kw("novel", 9), kw("komik", 8), kw("kamus", 9), kw("ensiklopedia", 9),
+                kw("pulpen", 10), kw("bolpoin", 10), kw("pensil", 10), kw("penghapus", 9),
+                kw("penggaris", 9), kw("rautan", 9), kw("spidol", 9), kw("stabilo", 9), kw("correction tape", 9),
+                kw("tipe-x", 9), kw("tip ex", 9), kw("kertas hvs", 10), kw("hvs", 8),
+                kw("map", 7), kw("binder", 9), kw("ordner", 9), kw("stapler", 9), kw("isi staples", 9),
+                kw("lakban", 7), kw("lem kertas", 8), kw("gunting", 6), kw("materai", 8),
+                kw("fotokopi", 9), kw("fotocopy", 9), kw("print", 7), kw("jilid", 8),
+                kw("gramedia", 9), kw("kursus", 10), kw("bimbel", 10), kw("les ", 8),
+                kw("seminar", 9), kw("workshop", 9), kw("ukt", 10), kw("spp", 10), kw("uang sekolah", 10),
+                kw("kuliah", 9), kw("kampus", 8), kw("pendidikan", 10), kw("sekolah", 8), kw("ujian", 8)
+            )
         ),
-        "kesehatan" to listOf(
-            "apotek", "apotik", "kimia farma", "k-24", "k24", "guardian", "watsons",
-            "obat", "vitamin", "dokter", "klinik", "rumah sakit", "rs ", "rsud",
-            "puskesmas", "lab ", "laboratorium", "halodoc", "alodokter", "masker",
-            "paracetamol", "antibiotik", "cek darah", "gigi", "dental", "optik"
+        CategoryThemeRule(
+            themeId = "elektronik",
+            categoryNameAliases = listOf("elektronik", "gadget", "hobi", "hobby", "komputer", "laptop", "gaming", "tech", "kamera", "mainan"),
+            keywords = listOf(
+                kw("kabel data", 10), kw("type-c", 9), kw("type c", 9), kw("usb", 9), kw("kabel", 8),
+                kw("charger", 10), kw("adaptor", 9), kw("powerbank", 10), kw("earphone", 10),
+                kw("headset", 10), kw("headphone", 10), kw("tws", 10), kw("speaker", 9),
+                kw("mouse", 10), kw("keyboard", 10), kw("webcam", 10), kw("monitor", 9),
+                kw("laptop", 10), kw("handphone", 10), kw("smartphone", 10), kw("tablet", 9),
+                kw("casing", 8), kw("tempered glass", 10), kw("anti gores", 9),
+                kw("flashdisk", 10), kw("ssd", 10), kw("harddisk", 10), kw("memory card", 10), kw("microsd", 10),
+                kw("baterai", 8), kw("stop kontak", 8), kw("lampu led", 8), kw("bohlam", 8),
+                kw("erafone", 9), kw("ibox", 9), kw("elektronik", 10), kw("gadget", 10),
+                kw("kamera", 9), kw("lensa", 9), kw("tripod", 9), kw("game", 8), kw("steam", 9),
+                kw("playstation", 9), kw("nintendo", 9), kw("voucher game", 9), kw("topup game", 9),
+                kw("hobi", 9), kw("lego", 9), kw("gunpla", 9), kw("figure", 8), kw("pancing", 8)
+            )
+        ),
+        CategoryThemeRule(
+            themeId = "perawatan",
+            categoryNameAliases = listOf("perawatan", "kosmetik", "skincare", "kecantikan", "personal care", "beauty", "grooming", "salon", "barber"),
+            keywords = listOf(
+                kw("facial wash", 10), kw("sabun muka", 10), kw("sabun wajah", 10), kw("cleanser", 10),
+                kw("micellar", 10), kw("sunscreen", 10), kw("sunblock", 10), kw("moisturizer", 10),
+                kw("pelembab", 9), kw("serum", 9), kw("toner", 9), kw("essence", 9), kw("masker wajah", 10),
+                kw("sheet mask", 10), kw("skincare", 10), kw("lipstik", 10), kw("lipstick", 10),
+                kw("liptint", 10), kw("lip balm", 10), kw("bedak", 10), kw("cushion", 10), kw("foundation", 10),
+                kw("concealer", 10), kw("mascara", 10), kw("eyeliner", 10), kw("pensil alis", 10), kw("blush", 9),
+                kw("parfum", 9), kw("eau de parfum", 10), kw("cologne", 9), kw("body mist", 9),
+                kw("deodoran", 9), kw("deodorant", 9), kw("roll on", 9), kw("handbody", 9), kw("body lotion", 9),
+                kw("lotion", 8), kw("shampoo", 9), kw("sampo", 9), kw("conditioner", 9), kw("hair tonic", 9),
+                kw("pomade", 9), kw("sabun mandi", 8), kw("body wash", 8), kw("scrub", 9), kw("lulur", 9),
+                kw("pasta gigi", 7), kw("odol", 7), kw("sikat gigi", 7), kw("kapas", 7), kw("cotton bud", 7),
+                kw("salon", 9), kw("potong rambut", 10), kw("cukur", 9), kw("barber", 9), kw("creambath", 10),
+                kw("manicure", 10), kw("sociolla", 9), kw("wardah", 9), kw("emin", 8), kw("skintific", 10),
+                kw("somethinc", 10), kw("avoskin", 10), kw("scarlett", 9), kw("garnier", 9), kw("kahf", 9),
+                kw("nivea", 8), kw("ponds", 9), kw("vaseline", 8), kw("biore", 8), kw("kosmetik", 10), kw("perawatan", 9)
+            )
+        ),
+        CategoryThemeRule(
+            themeId = "transport",
+            categoryNameAliases = listOf("transport", "transportasi", "kendaraan", "ojol", "bensin", "travel", "commute"),
+            keywords = listOf(
+                kw("pertamina", 9), kw("pertalite", 9), kw("pertamax", 9), kw("bensin", 9), kw("bbm", 9),
+                kw("solar", 8), kw("spbu", 9), kw("shell", 8), kw("parkir", 8), kw("parking", 8),
+                kw("tol", 7), kw("e-toll", 9), kw("gojek", 8), kw("goride", 9), kw("gocar", 9),
+                kw("grab", 8), kw("grabbike", 9), kw("grabcar", 9), kw("ojol", 8), kw("maxim", 8),
+                kw("bluebird", 9), kw("taksi", 8), kw("taxi", 8), kw("kereta", 8), kw("kai", 7),
+                kw("krl", 8), kw("mrt", 8), kw("lrt", 8), kw("transjakarta", 9), kw("bus", 6),
+                kw("tiket", 6), kw("pesawat", 8), kw("bengkel", 9), kw("servis motor", 9),
+                kw("servis mobil", 9), kw("oli", 6), kw("tambal ban", 9), kw("cuci motor", 9), kw("cuci mobil", 9)
+            )
+        ),
+        CategoryThemeRule(
+            themeId = "belanja",
+            categoryNameAliases = listOf("belanja", "harian", "sembako", "supermarket", "minimarket", "mart", "grocery", "groceries", "kebutuhan"),
+            keywords = listOf(
+                kw("minyak goreng", 10), kw("beras", 9), kw("telur", 8), kw("gula", 7), kw("tepung", 8),
+                kw("garam", 7), kw("kecap", 7), kw("saos", 6), kw("saus", 6), kw("bumbu", 7),
+                kw("detergen", 8), kw("deterjen", 8), kw("pewangi pakaian", 8), kw("pel lantai", 8),
+                kw("cuci piring", 8), kw("sunlight", 8), kw("rinso", 8), kw("molto", 8),
+                kw("galon", 8), kw("gas", 6), kw("lpg", 8), kw("sayur", 7), kw("buah", 6),
+                kw("daging", 6), kw("tempe", 7), kw("tahu", 7), kw("tisu", 6), kw("tissue", 6),
+                kw("popok", 8), kw("diapers", 8), kw("sembako", 9), kw("supermarket", 7),
+                kw("minimarket", 6), kw("swalayan", 7), kw("pasar", 6), kw("belanja", 7),
+                // Fallback weights for toiletries / clothes / drinks only when user lacks specific categories
+                kw("aqua", 4), kw("susu", 4), kw("sabun", 3), kw("shampoo", 3), kw("sampo", 3),
+                kw("baju", 2), kw("celana", 2), kw("sepatu", 2),
+                // Store names intentionally carry light fallback weight so item keywords win over merchant header
+                kw("indomaret", 2), kw("alfamart", 2), kw("alfamidi", 2), kw("superindo", 3),
+                kw("hypermart", 3), kw("transmart", 3), kw("lotte", 3),
+                kw("shopee", 2), kw("tokopedia", 2), kw("lazada", 2), kw("blibli", 2), kw("mr.diy", 3), kw("mr diy", 3)
+            )
+        ),
+        CategoryThemeRule(
+            themeId = "tagihan",
+            categoryNameAliases = listOf("tagihan", "utilitas", "listrik", "internet", "pulsa", "cicilan", "bills", "utilities"),
+            keywords = listOf(
+                kw("pln", 9), kw("listrik", 9), kw("token", 8), kw("pdam", 9), kw("air pam", 9),
+                kw("wifi", 8), kw("internet", 8), kw("indihome", 9), kw("biznet", 9), kw("firstmedia", 9),
+                kw("myrepublic", 9), kw("pulsa", 9), kw("paket data", 9), kw("kuota", 8),
+                kw("telkomsel", 8), kw("indosat", 8), kw("xl ", 6), kw("tri ", 5), kw("smartfren", 8), kw("by.u", 8),
+                kw("bpjs", 9), kw("asuransi", 8), kw("cicilan", 9), kw("angsuran", 9), kw("kredit", 7),
+                kw("sewa", 7), kw("kos", 6), kw("kost", 7), kw("kontrakan", 8), kw("iuran", 7),
+                kw("pajak", 7), kw("pbb", 8), kw("stnk", 8), kw("tagihan", 8),
+                kw("netflix", 8), kw("spotify", 8), kw("youtube", 7), kw("icloud", 8), kw("google one", 8),
+                kw("topup", 7), kw("gopay", 6), kw("ovo", 6), kw("dana", 6)
+            )
+        ),
+        CategoryThemeRule(
+            themeId = "kesehatan",
+            categoryNameAliases = listOf("kesehatan", "sehat", "obat", "apotek", "medis", "health", "medical"),
+            keywords = listOf(
+                kw("apotek", 9), kw("apotik", 9), kw("kimia farma", 9), kw("k-24", 9), kw("k24", 9),
+                kw("obat", 9), kw("vitamin", 9), kw("paracetamol", 9), kw("antibiotik", 9),
+                kw("dokter", 9), kw("klinik", 9), kw("rumah sakit", 9), kw("rs ", 7), kw("rsud", 9),
+                kw("puskesmas", 9), kw("lab ", 7), kw("laboratorium", 9), kw("halodoc", 9), kw("alodokter", 9),
+                kw("cek darah", 9), kw("dental", 8), kw("gigi", 6), kw("optik", 8), kw("kacamata", 8),
+                kw("handsanitizer", 8), kw("betadine", 9), kw("tolak angin", 9), kw("panadol", 9),
+                kw("guardian", 5), kw("watsons", 4), kw("masker", 5)
+            )
         )
     )
 
@@ -869,14 +1144,14 @@ object ReceiptOcrParser {
     }
 
     private fun detectLineFlowType(itemLabel: String, defaultReceiptFlow: String): String {
-        val lower = itemLabel.lowercase(Locale.ROOT)
-        val matchesStrongIn = strongInflowKeywords.any { containsKeyword(lower, it) } ||
-            inCategoryKeywords.values.flatten().any { containsKeyword(lower, it) }
+        val normalized = expandPosAbbreviations(itemLabel.lowercase(Locale.ROOT))
+        val matchesStrongIn = strongInflowKeywords.any { containsKeyword(normalized, it) } ||
+            inCategoryKeywords.values.flatten().any { containsKeyword(normalized, it) }
         if (matchesStrongIn) return FlowType.IN
 
-        val matchesOut = outCategoryKeywords.values.flatten().any { containsKeyword(lower, it) } ||
-            containsKeyword(lower, "beli") ||
-            containsKeyword(lower, "bayar")
+        val matchesOut = outCategoryRules.any { rule ->
+            rule.keywords.any { kw -> containsKeyword(normalized, kw.phrase) }
+        } || containsKeyword(normalized, "beli") || containsKeyword(normalized, "bayar")
         if (matchesOut) return FlowType.OUT
 
         return defaultReceiptFlow
@@ -948,6 +1223,41 @@ object ReceiptOcrParser {
         )
     }
 
+    /**
+     * Expands common Indonesian minimarket & restaurant POS receipt abbreviations
+     * while preserving the original text so both exact tokens and expanded meanings score cleanly.
+     */
+    fun expandPosAbbreviations(text: String): String {
+        if (text.isBlank()) return ""
+        val lower = text.lowercase(Locale.ROOT)
+        val extraTokens = mutableListOf<String>()
+
+        // Multi-character / slash / dot patterns seen on POS thermal slips
+        if (Regex("\\bn[.\\s]?gor\\b").containsMatchIn(lower) || Regex("\\bns[.\\s]?gr\\b").containsMatchIn(lower)) {
+            extraTokens.add("nasi goreng makanan")
+        }
+        if (Regex("\\bt[.\\s]?btl\\b").containsMatchIn(lower) || Regex("\\bt[.\\s]?pucuk\\b").containsMatchIn(lower)) {
+            extraTokens.add("teh botol teh pucuk minuman")
+        }
+        if (Regex("\\bes[.\\s]?th\\b").containsMatchIn(lower) || Regex("\\be[.\\s]?teh\\b").containsMatchIn(lower)) {
+            extraTokens.add("es teh minuman")
+        }
+        if (Regex("\\bf[.\\s]?wash\\b").containsMatchIn(lower)) {
+            extraTokens.add("facial wash skincare")
+        }
+        if (Regex("\\bmyk[.\\s]?grg\\b").containsMatchIn(lower) || Regex("\\bmnyk[.\\s]?g(?:rg|or)\\b").containsMatchIn(lower)) {
+            extraTokens.add("minyak goreng belanja")
+        }
+
+        val words = lower.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        for (w in words) {
+            posAbbreviationMap[w]?.let { expanded ->
+                extraTokens.add(expanded)
+            }
+        }
+        return if (extraTokens.isEmpty()) lower else "$lower ${extraTokens.joinToString(" ")}"
+    }
+
     private fun suggestCategory(
         fullLower: String,
         merchant: String,
@@ -956,38 +1266,94 @@ object ReceiptOcrParser {
         categories: List<CategoryEntity>
     ): CategoryEntity? {
         if (categories.isEmpty()) return null
-        val corpus = buildString {
-            append(fullLower)
-            append(' ')
-            append(merchant.lowercase(Locale.ROOT))
-            append(' ')
-            items.forEach { append(it.label.lowercase(Locale.ROOT)).append(' ') }
-        }
 
-        // 1. Direct match against user's own category name tokens
+        val itemRawCorpus = buildString {
+            if (items.isNotEmpty()) {
+                items.forEach { append(it.label.lowercase(Locale.ROOT)).append(' ') }
+            } else {
+                append(fullLower)
+            }
+        }
+        val expandedItemCorpus = expandPosAbbreviations(itemRawCorpus)
+        val expandedFullCorpus = expandPosAbbreviations(
+            buildString {
+                append(fullLower)
+                append(' ')
+                append(merchant.lowercase(Locale.ROOT))
+                append(' ')
+                items.forEach { append(it.label.lowercase(Locale.ROOT)).append(' ') }
+            }
+        )
+
         var bestCategory: CategoryEntity? = null
         var bestScore = 0
-        val keywordMap = if (flowType == FlowType.IN) inCategoryKeywords else outCategoryKeywords
 
         for (cat in categories) {
-            val catLower = cat.name.lowercase(Locale.ROOT)
+            val catLower = cat.name.trim().lowercase(Locale.ROOT)
             var score = 0
 
-            // Check direct name tokens (length >= 3)
-            catLower.split(Regex("[^a-z0-9]+"))
-                .filter { it.length >= 3 }
-                .forEach { token ->
-                    if (containsKeyword(corpus, token)) score += 6
+            // 1. Direct match against user's own category name (supports custom categories cleanly!)
+            if (catLower.length >= 3 && expandedFullCorpus.contains(catLower)) {
+                score += 14
+            }
+            val catTokens = catLower.split(Regex("[^a-z0-9]+")).filter { it.length >= 3 }
+            for (token in catTokens) {
+                if (containsKeyword(expandedItemCorpus, token)) {
+                    score += 8
+                } else if (containsKeyword(expandedFullCorpus, token)) {
+                    score += 6
                 }
+            }
 
-            // Check domain keyword dictionary matching this category's theme
-            for ((bucket, words) in keywordMap) {
-                if (catLower.contains(bucket)) {
-                    for (w in words) {
-                        if (containsKeyword(corpus, w)) {
-                            score += if (w.length >= 5) 5 else 3
+            // 2. Domain theme matching (with specificity weights & custom category alias support)
+            if (flowType == FlowType.IN) {
+                for ((bucket, words) in inCategoryKeywords) {
+                    if (catLower.contains(bucket)) {
+                        for (w in words) {
+                            if (containsKeyword(expandedFullCorpus, w)) {
+                                score += if (w.length >= 5) 6 else 4
+                            }
                         }
                     }
+                }
+            } else {
+                for (rule in outCategoryRules) {
+                    val excluded = rule.excludedCategoryTokens.any { catLower.contains(it) }
+                    val matchesAlias = !excluded && rule.categoryNameAliases.any { alias ->
+                        catLower.contains(alias)
+                    }
+                    if (!matchesAlias) continue
+
+                    // Slight bonus when the category name specifically represents this theme (e.g., "Minuman" vs "Makan & Minum")
+                    val isSpecificCategory = rule.categoryNameAliases.firstOrNull()?.let { primary ->
+                        catLower.contains(primary)
+                    } == true
+
+                    var ruleScore = 0
+                    for (kw in rule.keywords) {
+                        val hitInItems = containsKeyword(expandedItemCorpus, kw.phrase)
+                        val hitInFull = hitInItems || containsKeyword(expandedFullCorpus, kw.phrase)
+                        if (hitInItems) {
+                            ruleScore += kw.weight
+                        } else if (hitInFull) {
+                            // Header/merchant matches carry smaller weight than direct item keywords
+                            ruleScore += (kw.weight / 2).coerceAtLeast(1)
+                        }
+                    }
+                    if (ruleScore > 0 && isSpecificCategory) {
+                        ruleScore += 2
+                    }
+                    if (rule.themeId == "belanja" && items.size >= 2 && merchant.isNotBlank()) {
+                        val merchantLower = merchant.lowercase(Locale.ROOT)
+                        val isMinimarketMerchant = listOf(
+                            "indomaret", "alfamart", "alfamidi", "superindo",
+                            "hypermart", "transmart", "lotte"
+                        ).any { merchantLower.contains(it) }
+                        if (isMinimarketMerchant) {
+                            ruleScore += 18
+                        }
+                    }
+                    score = max(score, ruleScore)
                 }
             }
 

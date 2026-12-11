@@ -310,4 +310,90 @@ class ReceiptOcrParserTest {
         assertEquals(FlowType.IN, penjualan.flowType)
         assertEquals(11L, penjualan.suggestedCategoryId) // Penjualan
     }
+
+    @Test
+    fun separatesFoodAndDrinksAndRecognizesNewCategoriesWithPosAbbreviations() {
+        val v2OutCategories = com.example.data.local.SampleDataSeeder.defaultCategories()
+            .filter { it.flowType == FlowType.OUT }
+            .mapIndexed { idx, cat -> cat.copy(id = (idx + 1).toLong()) }
+
+        fun idOf(name: String): Long = v2OutCategories.first { it.name == name }.id
+
+        val minimarketRaw = """
+            ALFAMART KEMANG
+            11/12/2026 18:10
+            THP 350ML               4.500
+            INDM GORENG             3.500
+            FWASH GARNIER 100ML    28.000
+            KMJ FLANEL PRIA       129.000
+            ATK PLP GEL             9.500
+            CBL TYPE-C 1M          45.000
+            MYK GRG 2L             36.000
+            TOTAL BAYAR           255.500
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = minimarketRaw,
+            inCategories = sampleInCategories,
+            outCategories = v2OutCategories
+        )
+
+        assertEquals(7, result.lineItems.size)
+        assertEquals(idOf("Minuman"), result.lineItems[0].suggestedCategoryId)
+        assertEquals(idOf("Makanan"), result.lineItems[1].suggestedCategoryId)
+        assertEquals(idOf("Perawatan Diri"), result.lineItems[2].suggestedCategoryId)
+        assertEquals(idOf("Pakaian & Fashion"), result.lineItems[3].suggestedCategoryId)
+        assertEquals(idOf("Pendidikan & Buku"), result.lineItems[4].suggestedCategoryId)
+        assertEquals(idOf("Elektronik & Hobi"), result.lineItems[5].suggestedCategoryId)
+        assertEquals(idOf("Belanja Harian"), result.lineItems[6].suggestedCategoryId)
+    }
+
+    @Test
+    fun separatesRestoPosAbbreviationsIntoMakananAndMinuman() {
+        val v2OutCategories = com.example.data.local.SampleDataSeeder.defaultCategories()
+            .filter { it.flowType == FlowType.OUT }
+            .mapIndexed { idx, cat -> cat.copy(id = (idx + 1).toLong()) }
+
+        fun idOf(name: String): Long = v2OutCategories.first { it.name == name }.id
+
+        val restoRaw = """
+            WARUNG NUSANTARA
+            NG AYM SPCL       28.000
+            ES TH MANIS        6.000
+            BKSO URAT         22.000
+            KOPSU GULA AREN   18.000
+            TOTAL             74.000
+        """.trimIndent()
+
+        val result = ReceiptOcrParser.parsePlainText(
+            rawText = restoRaw,
+            inCategories = sampleInCategories,
+            outCategories = v2OutCategories
+        )
+
+        assertEquals(4, result.lineItems.size)
+        assertEquals(idOf("Makanan"), result.lineItems[0].suggestedCategoryId)
+        assertEquals(idOf("Minuman"), result.lineItems[1].suggestedCategoryId)
+        assertEquals(idOf("Makanan"), result.lineItems[2].suggestedCategoryId)
+        assertEquals(idOf("Minuman"), result.lineItems[3].suggestedCategoryId)
+    }
+
+    @Test
+    fun matchesCustomUserCategoryNamesAcrossAllThemes() {
+        val customCategories = listOf(
+            CategoryEntity(id = 101, name = "Food & Dining", flowType = FlowType.OUT, icon = "restaurant", color = "#EA580C", sortOrder = 1),
+            CategoryEntity(id = 102, name = "Beverages", flowType = FlowType.OUT, icon = "local_drink", color = "#0284C7", sortOrder = 2),
+            CategoryEntity(id = 103, name = "Outfit Kantor", flowType = FlowType.OUT, icon = "checkroom", color = "#DB2777", sortOrder = 3),
+            CategoryEntity(id = 104, name = "Buku Kuliah", flowType = FlowType.OUT, icon = "school", color = "#4F46E5", sortOrder = 4),
+            CategoryEntity(id = 105, name = "Gadget", flowType = FlowType.OUT, icon = "devices", color = "#0891B2", sortOrder = 5),
+            CategoryEntity(id = 106, name = "Skincare", flowType = FlowType.OUT, icon = "spa", color = "#E11D48", sortOrder = 6)
+        )
+
+        assertEquals(101L, ReceiptOcrParser.suggestCategoryForText("NS.GOR AYM 25rb", FlowType.OUT, customCategories)?.id)
+        assertEquals(102L, ReceiptOcrParser.suggestCategoryForText("AMDK Le Minerale 5rb", FlowType.OUT, customCategories)?.id)
+        assertEquals(103L, ReceiptOcrParser.suggestCategoryForText("Kemeja Batik 180rb", FlowType.OUT, customCategories)?.id)
+        assertEquals(104L, ReceiptOcrParser.suggestCategoryForText("ATK Pulpen & HVS 35rb", FlowType.OUT, customCategories)?.id)
+        assertEquals(105L, ReceiptOcrParser.suggestCategoryForText("TWS Bluetooth & CHRG 199rb", FlowType.OUT, customCategories)?.id)
+        assertEquals(106L, ReceiptOcrParser.suggestCategoryForText("SUNSC SPF50 & SRM 95rb", FlowType.OUT, customCategories)?.id)
+    }
 }

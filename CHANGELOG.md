@@ -4,6 +4,17 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.8] - 2026-12-11
+
+### Ditambahkan
+- **Deteksi Nota Otomatis & Auto-Jepret Real-Time**:
+  - Integrasi `CameraX ImageAnalysis` 100% offline yang menganalisis bingkai kamera secara langsung untuk mengenali keberadaan teks nota atau catatan tulisan tangan, memeriksa pencahayaan, serta memastikan kamera stabil sebelum menjepret otomatis.
+  - Umpan balik visual langsung pada bingkai viewfinder (warna status *Mencari*, *Cahaya Kurang*, *Tahan Sebentar*, hingga *Terkunci* hijau mint dengan bilah progres penguncian), getar halus saat auto-jepret, jeda pengaman pasca-*Foto Ulang*, serta tombol pengalih **Auto / Manual**.
+- **Pengenalan Kategori Pintar & Pemisahan Makanan vs Minuman**:
+  - Memisahkan kategori **Makanan** dan **Minuman** serta menambahkan kategori baru **Pakaian & Fashion**, **Pendidikan & Buku**, **Elektronik & Hobi**, dan **Perawatan Diri** lengkap dengan ikon khusus (*Minuman*, *Pakaian*, *Buku/ATK*, *Perawatan Diri*).
+  - Migrasi kategori non-destruktif satu kali untuk pengguna lama tanpa mengubah atau menghapus kategori dan riwayat yang sudah ada, sekaligus mendukung pencocokan ke kategori kustom buatan pengguna.
+  - Kamus penerjemah **singkatan struk kasir minimarket dan resto** (`NG`, `AYM`, `BKSO`, `INDM`, `AMDK`, `THP`, `KOPSU`, `KMJ`, `ATK`, `CBL`, `TWS`, `FWASH`, `SUNSC`, `MYK GRG`, dll.) dengan pembobotan berbasis spesifikasi produk per item.
+
 ## [1.7] - 2026-12-11
 
 ### Ditambahkan

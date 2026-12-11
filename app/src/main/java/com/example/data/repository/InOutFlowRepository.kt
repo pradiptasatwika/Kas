@@ -57,10 +57,48 @@ class InOutFlowRepository(
         if (!alreadySeeded && bookCount == 0) {
             seedSampleData()
             preferences.setInitialSeeded(true)
+            preferences.setCategoriesV2Backfilled(true)
         } else if (bookCount == 0) {
             // Ensure at least one default book and default categories exist
             resetToEmptyWorkspace()
+        } else {
+            backfillExpandedCategoriesIfNeeded()
         }
+    }
+
+    private suspend fun backfillExpandedCategoriesIfNeeded() {
+        val alreadyBackfilled = preferences.categoriesV2Backfilled.first()
+        if (alreadyBackfilled) return
+
+        database.withTransaction {
+            val existing = dao.getAllCategoriesOnce()
+            val existingKeys = existing.map {
+                it.flowType to it.name.trim().lowercase(Locale.ROOT)
+            }.toMutableSet()
+
+            var nextInOrder = (existing.filter { it.flowType == FlowType.IN }.maxOfOrNull { it.sortOrder } ?: 0) + 1
+            var nextOutOrder = (existing.filter { it.flowType == FlowType.OUT }.maxOfOrNull { it.sortOrder } ?: 0) + 1
+
+            val toInsert = mutableListOf<CategoryEntity>()
+            for (candidate in SampleDataSeeder.defaultCategories()) {
+                val key = candidate.flowType to candidate.name.trim().lowercase(Locale.ROOT)
+                if (key !in existingKeys) {
+                    val sortOrder = if (candidate.flowType == FlowType.IN) nextInOrder++ else nextOutOrder++
+                    toInsert.add(
+                        candidate.copy(
+                            id = 0L,
+                            monthlyBudget = null,
+                            sortOrder = sortOrder
+                        )
+                    )
+                    existingKeys.add(key)
+                }
+            }
+            if (toInsert.isNotEmpty()) {
+                dao.insertCategories(toInsert)
+            }
+        }
+        preferences.setCategoriesV2Backfilled(true)
     }
 
     suspend fun seedSampleData() {
@@ -91,6 +129,7 @@ class InOutFlowRepository(
         }
         preferences.setActiveBookId(firstBookId)
         preferences.setInitialSeeded(true)
+        preferences.setCategoriesV2Backfilled(true)
     }
 
     suspend fun resetToEmptyWorkspace() {
@@ -116,6 +155,7 @@ class InOutFlowRepository(
         }
         preferences.setActiveBookId(defaultBookId)
         preferences.setInitialSeeded(true)
+        preferences.setCategoriesV2Backfilled(true)
     }
 
     suspend fun setActiveBookId(bookId: Long) = preferences.setActiveBookId(bookId)
