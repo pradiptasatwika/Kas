@@ -1278,12 +1278,13 @@ private fun MiniToggleChip(
 fun DashboardSectionCard(
     title: String,
     subtitle: String = "",
+    modifier: Modifier = Modifier,
     trailingAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val flowColors = LocalFlowColors.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, flowColors.cardBorder)

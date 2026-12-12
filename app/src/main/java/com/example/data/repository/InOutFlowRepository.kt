@@ -48,6 +48,8 @@ class InOutFlowRepository(
     val appearanceConfig: Flow<AppearanceConfig> = preferences.appearanceConfig
     val githubRepo: Flow<String> = preferences.githubRepo
     val tutorialCompleted: Flow<Boolean> = preferences.tutorialCompleted
+    val inputTutorialCompleted: Flow<Boolean> = preferences.inputTutorialCompleted
+    val settingsTutorialCompleted: Flow<Boolean> = preferences.settingsTutorialCompleted
     val widgetBalanceScope: Flow<String> = preferences.widgetBalanceScope
     val hideBalance: Flow<Boolean> = preferences.hideBalance
 
@@ -166,6 +168,8 @@ class InOutFlowRepository(
     suspend fun setLanguage(language: AppLanguage) = preferences.setLanguage(language)
     suspend fun setGithubRepo(repo: String) = preferences.setGithubRepo(repo)
     suspend fun setTutorialCompleted(completed: Boolean) = preferences.setTutorialCompleted(completed)
+    suspend fun setInputTutorialCompleted(completed: Boolean) = preferences.setInputTutorialCompleted(completed)
+    suspend fun setSettingsTutorialCompleted(completed: Boolean) = preferences.setSettingsTutorialCompleted(completed)
     suspend fun setWidgetBalanceScope(scope: String) = preferences.setWidgetBalanceScope(scope)
     suspend fun setHideBalance(hidden: Boolean) = preferences.setHideBalance(hidden)
 

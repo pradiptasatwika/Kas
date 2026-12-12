@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.LocalFlowColors
+import com.example.ui.theme.tr
 import kotlinx.coroutines.launch
 
 private data class TutorialStepMeta(
@@ -67,58 +68,82 @@ private data class TutorialStepMeta(
     val icon: ImageVector
 )
 
-private val tutorialSteps = listOf(
-    TutorialStepMeta(
-        badge = "Ringkasan & Multi-Buku",
-        title = "Pisahkan Pos Keuangan & Pantau Saldo Instan",
-        description = "Gunakan beberapa Buku Kas agar uang harian, tabungan, dan proyek tidak tercampur. Kartu Saldo Saat Ini selalu menempel di atas.",
-        tips = listOf(
-            "Tap nama buku di bagian atas untuk pindah buku kas aktif.",
-            "Di tab Buku, ikon pensil untuk ubah nama/saldo awal dan ikon kotak untuk arsip."
+@Composable
+private fun rememberTutorialSteps(): List<TutorialStepMeta> {
+    val badge1 = tr("Ringkasan & Multi-Buku", "Overview & Multi-Book")
+    val badge2 = tr("Catat Cepat & Scan Nota", "Quick Add & Receipt Scan")
+    val badge3 = tr("Analitik & Anggaran", "Analytics & Budgets")
+    val badge4 = tr("Widget Layar Utama", "Home Screen Widget")
+    val badge5 = tr("Pengaturan, Backup & Offline", "Settings, Backup & Offline")
+
+    return listOf(
+        TutorialStepMeta(
+            badge = badge1,
+            title = tr("Pisahkan Pos Keuangan & Pantau Saldo Instan", "Separate Cash Books & Track Live Balances"),
+            description = tr(
+                "Gunakan beberapa Buku Kas agar uang harian, tabungan, dan proyek tidak tercampur. Kartu Saldo Saat Ini selalu menempel di atas.",
+                "Use multiple Cash Books so daily cash, savings, and project funds never mix. The Current Balance card stays pinned at the top."
+            ),
+            tips = listOf(
+                tr("Tap nama buku di bagian atas untuk pindah buku kas aktif.", "Tap the book name at the top to switch active cash books."),
+                tr("Di tab Buku, ikon pensil untuk ubah nama/saldo awal dan ikon kotak untuk arsip.", "In the Books tab, use the pencil icon to edit or box icon to archive.")
+            ),
+            icon = Icons.Rounded.AccountBalanceWallet
         ),
-        icon = Icons.Rounded.AccountBalanceWallet
-    ),
-    TutorialStepMeta(
-        badge = "Catat Cepat",
-        title = "Input Transaksi dalam Hitungan Detik",
-        description = "Tekan tombol + Catat untuk mencatat Uang Masuk atau Keluar dengan shortcut nominal, foto struk, dan kategori yang bisa langsung diedit.",
-        tips = listOf(
-            "Tap tombol Edit di bagian kategori untuk ubah nama, ikon, warna, atau buat kategori baru.",
-            "Lampirkan foto struk langsung tanpa izin akses seluruh galeri."
+        TutorialStepMeta(
+            badge = badge2,
+            title = tr("Input Transaksi, Kalkulator & Scan Nota Otomatis", "Quick Entry, Inline Calculator & Auto Receipt Scan"),
+            description = tr(
+                "Tekan + Catat untuk menghitung nominal langsung (+ − × ÷), memilih/edit kategori, atau tekan Scan Nota untuk membaca struk belanja secara otomatis.",
+                "Tap + Add to compute amounts inline (+ − × ÷), pick/edit categories, or tap Scan Receipt to auto-read shopping receipts offline."
+            ),
+            tips = listOf(
+                tr("Tekan ikon (?) di layar Catat Cepat kapan saja untuk panduan langkah demi langkah form input.", "Tap (?) in the Quick Add sheet anytime for a step-by-step input walkthrough."),
+                tr("Lampirkan foto struk langsung tanpa izin akses seluruh galeri.", "Attach receipt photos safely without broad storage permissions.")
+            ),
+            icon = Icons.Rounded.AddCircle
         ),
-        icon = Icons.Rounded.AddCircle
-    ),
-    TutorialStepMeta(
-        badge = "Analitik & Anggaran",
-        title = "Tren, Komposisi & Anggaran dalam 1 Kartu",
-        description = "Semua grafik dibuat ringkas dan bertab agar Anda bisa mengecek perbandingan arus kas, kategori terbesar, dan sisa anggaran tanpa scroll panjang.",
-        tips = listOf(
-            "Gunakan filter Hari Ini, Minggu Ini, Bulan Ini, Pilih Bulan, atau Rentang Tanggal.",
-            "Atur batas anggaran bulanan tiap kategori di tab Buku → Kategori & Anggaran."
+        TutorialStepMeta(
+            badge = badge3,
+            title = tr("Tren, Komposisi & Anggaran dalam 1 Kartu", "Trends, Breakdown & Budgets in 1 Card"),
+            description = tr(
+                "Semua grafik dibuat ringkas dan bertab agar Anda bisa mengecek perbandingan arus kas, kategori terbesar, dan sisa anggaran tanpa scroll panjang.",
+                "Charts are grouped cleanly into tabs so you can review cashflow trends, top categories, and budget limits without endless scrolling."
+            ),
+            tips = listOf(
+                tr("Gunakan filter Hari Ini, Minggu Ini, Bulan Ini, Pilih Bulan, atau Rentang Tanggal.", "Filter by Today, This Week, This Month, Specific Month, or Custom Range."),
+                tr("Atur batas anggaran bulanan tiap kategori di tab Buku → Kategori & Anggaran.", "Set monthly budgets per category under Books → Categories & Budget.")
+            ),
+            icon = Icons.Rounded.AutoGraph
         ),
-        icon = Icons.Rounded.AutoGraph
-    ),
-    TutorialStepMeta(
-        badge = "Widget Layar Utama",
-        title = "Catat Langsung dari Home Screen HP",
-        description = "Pasang widget KasFlo Catat Cepat di layar utama untuk melihat saldo aktif sekaligus mencatat Uang Masuk atau Keluar dalam 1 sentuhan.",
-        tips = listOf(
-            "Tap + Masuk atau - Keluar di widget langsung membuka form catat tanpa menunggu loading.",
-            "Saldo di widget otomatis terbarui setiap kali Anda menambah atau mengubah transaksi."
+        TutorialStepMeta(
+            badge = badge4,
+            title = tr("Catat Langsung dari Home Screen HP", "Record Straight from Your Home Screen"),
+            description = tr(
+                "Pasang widget KasFlo Catat Cepat di layar utama untuk melihat saldo aktif sekaligus mencatat Uang Masuk atau Keluar dalam 1 sentuhan.",
+                "Pin the KasFlo Quick Add widget to view live balances and record Income or Expense in a single tap."
+            ),
+            tips = listOf(
+                tr("Tap + Masuk atau - Keluar di widget langsung membuka form catat tanpa menunggu loading.", "Tapping + Income or - Expense opens Quick Add immediately."),
+                tr("Pilih tampilan saldo widget (Semua Buku / Buku Aktif) di tab Data / Pengaturan.", "Choose the widget balance scope (All Books / Active Book) in Settings.")
+            ),
+            icon = Icons.Rounded.Widgets
         ),
-        icon = Icons.Rounded.Widgets
-    ),
-    TutorialStepMeta(
-        badge = "Offline & Kendali Data",
-        title = "Aman di Perangkat, Siap Ekspor & Backup",
-        description = "KasFlo bekerja 100% offline dengan SQLite lokal. Data awal hanya contoh—Anda bisa mengekspor laporan, backup JSON, atau mulai bersih dari nol.",
-        tips = listOf(
-            "Buka tab Data untuk ekspor CSV ke Excel/Sheets atau Backup & Restore JSON.",
-            "Anda bisa membuka ulang panduan ini kapan saja lewat ikon (?) di Ringkasan atau tab Data."
-        ),
-        icon = Icons.Rounded.Shield
+        TutorialStepMeta(
+            badge = badge5,
+            title = tr("Personalisasi, Backup & Kendali Data Penuh", "Personalization, Backup & Full Data Control"),
+            description = tr(
+                "Atur bahasa (ID/EN), tema warna, gaya font, ekspor CSV, impor Excel, dan Backup JSON—semua tersimpan 100% offline di SQLite lokal perangkat.",
+                "Customize language (ID/EN), theme presets, fonts, CSV export, Excel import, and JSON backup—all stored 100% offline in local SQLite."
+            ),
+            tips = listOf(
+                tr("Buka tab Pengaturan/Data & tekan (?) untuk panduan lengkap setiap kartu pengaturan.", "Open the Settings/Data tab and tap (?) for an interactive tour of every setting."),
+                tr("Anda bisa mulai bersih dari nol atau muat ulang data contoh kapan saja.", "Reset to an empty book or reload sample data whenever you want.")
+            ),
+            icon = Icons.Rounded.Shield
+        )
     )
-)
+}
 
 @Composable
 fun InteractiveTutorialOverlay(
@@ -128,6 +153,7 @@ fun InteractiveTutorialOverlay(
     modifier: Modifier = Modifier
 ) {
     val flowColors = LocalFlowColors.current
+    val tutorialSteps = rememberTutorialSteps()
     val pagerState = rememberPagerState(pageCount = { tutorialSteps.size })
     val scope = rememberCoroutineScope()
     val isLastPage = pagerState.currentPage == tutorialSteps.lastIndex
@@ -177,13 +203,16 @@ fun InteractiveTutorialOverlay(
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Panduan Interaktif",
+                                text = tr("Panduan Interaktif", "Interactive Guide"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Langkah ${pagerState.currentPage + 1} dari ${tutorialSteps.size}",
+                                text = tr(
+                                    "Langkah ${pagerState.currentPage + 1} dari ${tutorialSteps.size}",
+                                    "Step ${pagerState.currentPage + 1} of ${tutorialSteps.size}"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = flowColors.subtleText
                             )
@@ -195,7 +224,7 @@ fun InteractiveTutorialOverlay(
                         modifier = Modifier.testTag("tutorial_skip_button")
                     ) {
                         Text(
-                            text = if (isLastPage) "Tutup" else "Lewati",
+                            text = if (isLastPage) tr("Tutup", "Close") else tr("Lewati", "Skip"),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -315,7 +344,7 @@ fun InteractiveTutorialOverlay(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Tips Cepat",
+                                    text = tr("Tips Cepat", "Quick Tips"),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -370,14 +399,14 @@ fun InteractiveTutorialOverlay(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Kembali")
+                            Text(tr("Kembali", "Back"))
                         }
                     } else if (isLastPage) {
                         OutlinedButton(
                             onClick = onFinishAndOpenData,
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Buka Data")
+                            Text(tr("Buka Data", "Open Settings"))
                         }
                     }
 
@@ -387,7 +416,7 @@ fun InteractiveTutorialOverlay(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("tutorial_open_data_button")
                         ) {
-                            Text("Menu Data")
+                            Text(tr("Menu Data", "Settings"))
                         }
                         Button(
                             onClick = onFinish,
@@ -402,7 +431,7 @@ fun InteractiveTutorialOverlay(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Mulai Pakai", fontWeight = FontWeight.Bold)
+                            Text(tr("Mulai Pakai", "Get Started"), fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Button(
@@ -416,7 +445,7 @@ fun InteractiveTutorialOverlay(
                                 .weight(1f)
                                 .testTag("tutorial_next_button")
                         ) {
-                            Text("Lanjut", fontWeight = FontWeight.Bold)
+                            Text(tr("Lanjut", "Next"), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,

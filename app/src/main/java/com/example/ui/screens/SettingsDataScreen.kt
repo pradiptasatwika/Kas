@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,12 +46,14 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +92,8 @@ import com.example.data.local.ThemeMode
 import com.example.data.local.ThemePreset
 import com.example.data.update.ReleaseInfo
 import com.example.ui.KasFloUiState
+import com.example.ui.components.SpotlightTargetId
+import com.example.ui.components.spotlightTarget
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.fontFamilyFor
 import com.example.ui.theme.tr
@@ -110,6 +117,8 @@ fun SettingsDataScreen(
     onSelectFontSize: (FontSizeOption) -> Unit,
     onSelectWidgetBalanceScope: (String) -> Unit,
     onPinHomeWidget: () -> Unit,
+    activeSpotlightTargetId: String? = null,
+    onStartSettingsSpotlight: () -> Unit = {},
     onStartSpotlightTour: () -> Unit,
     onOpenInteractiveGuide: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -127,6 +136,7 @@ fun SettingsDataScreen(
 ) {
     val context = LocalContext.current
     val flowColors = LocalFlowColors.current
+    val listState = rememberLazyListState()
     var csvActiveBookOnly by remember { mutableStateOf(false) }
     var showSampleConfirm by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -134,6 +144,22 @@ fun SettingsDataScreen(
     var feedbackTitle by remember { mutableStateOf("") }
     var feedbackMessage by remember { mutableStateOf("") }
     var includeDeviceInfo by remember { mutableStateOf(true) }
+
+    LaunchedEffect(activeSpotlightTargetId) {
+        val targetItemIndex = when (activeSpotlightTargetId) {
+            SpotlightTargetId.SETTINGS_LANGUAGE -> 1
+            SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY -> 2
+            SpotlightTargetId.SETTINGS_WIDGET -> 3
+            SpotlightTargetId.SETTINGS_GUIDES -> 4
+            SpotlightTargetId.SETTINGS_BACKUP_EXPORT -> 5
+            SpotlightTargetId.SETTINGS_UPDATES -> 6
+            SpotlightTargetId.SETTINGS_FEEDBACK_RESET -> 8
+            else -> null
+        }
+        if (targetItemIndex != null) {
+            listState.animateScrollToItem(index = targetItemIndex, scrollOffset = -12)
+        }
+    }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -160,12 +186,16 @@ fun SettingsDataScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
                     contentDescription = "Logo KasFlo",
@@ -174,7 +204,7 @@ fun SettingsDataScreen(
                         .clip(RoundedCornerShape(14.dp))
                 )
                 Spacer(Modifier.width(12.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "KasFlo",
@@ -205,6 +235,16 @@ fun SettingsDataScreen(
                         color = flowColors.subtleText
                     )
                 }
+                IconButton(
+                    onClick = onStartSettingsSpotlight,
+                    modifier = Modifier.testTag("settings_help_tutorial")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                        contentDescription = stringResource(R.string.cd_open_settings_tutorial),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
@@ -215,7 +255,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Pilih bahasa tampilan aplikasi • Berubah langsung tanpa restart",
                     "Choose display language • Applies instantly without restart"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_LANGUAGE)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -316,7 +357,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Atur mode warna, preset tema, gaya font, dan ukuran teks",
                     "Customize color mode, theme preset, font style, and text size"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // 1. Light / Dark / System Mode
@@ -583,7 +625,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Catat lewat jendela melayang tanpa buka aplikasi • Auto-sinkron",
                     "Record via floating popup without opening the app • Auto-sync"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_WIDGET)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionTileButton(
@@ -658,17 +701,29 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Kenali fungsi setiap tombol dan fitur KasFlo secara interaktif",
                     "Explore every button and feature in KasFlo interactively"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_GUIDES)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionTileButton(
-                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        title = tr("Tur Sorotan Tombol (Highlight)", "Button Spotlight Tour"),
+                        icon = Icons.Rounded.Tune,
+                        title = tr("Tur Interaktif Pengaturan", "Interactive Settings Tour"),
                         subtitle = tr(
-                            "Sorot langsung tombol & menu di layar beserta fungsinya",
-                            "Highlight buttons & menus on screen with quick tips"
+                            "Kenali bahasa, tema, widget, backup, & reset langsung di layar ini",
+                            "Explore language, themes, widget, backups, & reset right on this screen"
                         ),
                         accentColor = MaterialTheme.colorScheme.primary,
+                        onClick = onStartSettingsSpotlight,
+                        testTag = "start_settings_spotlight_button"
+                    )
+                    ActionTileButton(
+                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                        title = tr("Tur Sorotan Dashboard", "Dashboard Spotlight Tour"),
+                        subtitle = tr(
+                            "Sorot langsung tombol & menu utama di layar Ringkasan",
+                            "Highlight key buttons & menus on the Overview screen"
+                        ),
+                        accentColor = MaterialTheme.colorScheme.secondary,
                         onClick = onStartSpotlightTour,
                         testTag = "start_spotlight_tour_button"
                     )
@@ -694,7 +749,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "${uiState.activeBooks.size + uiState.archivedBooks.size} buku kas • ${uiState.allCategories.size} kategori • ${uiState.totalTransactionCountAllBooks} transaksi",
                     "${uiState.activeBooks.size + uiState.archivedBooks.size} cash books • ${uiState.allCategories.size} categories • ${uiState.totalTransactionCountAllBooks} transactions"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_BACKUP_EXPORT)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ActionTileButton(
@@ -790,7 +846,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif",
                     "Installed version: v${BuildConfig.VERSION_NAME} • Auto-check enabled"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_UPDATES)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (availableRelease != null) {
@@ -1080,7 +1137,8 @@ fun SettingsDataScreen(
                 subtitle = tr(
                     "Coba tampilan dashboard atau mulai dari buku kosong",
                     "Explore dashboard with sample data or start with an empty book"
-                )
+                ),
+                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_FEEDBACK_RESET)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(

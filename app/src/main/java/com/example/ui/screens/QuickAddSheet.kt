@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -39,10 +40,13 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +69,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,13 +78,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
@@ -89,6 +101,12 @@ import com.example.data.local.FlowType
 import com.example.data.local.TransactionEntity
 import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.CategoryVisuals
+import com.example.ui.components.InteractiveSpotlightOverlay
+import com.example.ui.components.LocalSpotlightRegistry
+import com.example.ui.components.ProvideSpotlightRegistry
+import com.example.ui.components.SpotlightStep
+import com.example.ui.components.SpotlightTargetId
+import com.example.ui.components.spotlightTarget
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.MoneyDisplayStyle
 import com.example.ui.theme.tr
@@ -96,6 +114,7 @@ import com.example.util.AmountExpressionEvaluator
 import com.example.util.AmountExpressionVisualTransformation
 import com.example.util.DateUtils
 import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -109,6 +128,8 @@ fun QuickAddTransactionSheet(
     initialFlowType: String = FlowType.OUT,
     editingTransaction: TransactionEntity? = null,
     scannedPrefill: ScannedTransactionPrefill? = null,
+    inputTutorialCompleted: Boolean? = true,
+    onCompleteInputTutorial: () -> Unit = {},
     onOpenReceiptScanner: (() -> Unit)? = null,
     onImportReceipt: suspend (Uri) -> String?,
     onAddCategory: suspend (name: String, flowType: String, icon: String, color: String, monthlyBudget: Long?) -> Long?,
@@ -130,6 +151,9 @@ fun QuickAddTransactionSheet(
     val flowColors = LocalFlowColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val formScrollState = rememberScrollState()
 
     var flowType by remember(editingTransaction, scannedPrefill, initialFlowType) {
         mutableStateOf(editingTransaction?.flowType ?: scannedPrefill?.flowType ?: initialFlowType)
@@ -175,6 +199,31 @@ fun QuickAddTransactionSheet(
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var editingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var deletingCategoryTarget by remember { mutableStateOf<CategoryEntity?>(null) }
+    var showInputTutorial by remember { mutableStateOf(false) }
+    var inputTutorialIndex by remember { mutableIntStateOf(0) }
+    var autoTriggeredInputTutorial by remember { mutableStateOf(false) }
+    var scrollContentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var scrollViewportHeightPx by remember { mutableIntStateOf(0) }
+
+    val finishInputTutorial: () -> Unit = {
+        showInputTutorial = false
+        onCompleteInputTutorial()
+    }
+
+    LaunchedEffect(inputTutorialCompleted, editingTransaction, scannedPrefill) {
+        if (
+            inputTutorialCompleted == false &&
+            editingTransaction == null &&
+            scannedPrefill == null &&
+            !autoTriggeredInputTutorial
+        ) {
+            autoTriggeredInputTutorial = true
+            focusManager.clearFocus()
+            keyboardController?.hide()
+            inputTutorialIndex = 0
+            showInputTutorial = true
+        }
+    }
 
     LaunchedEffect(flowType, visibleCategories) {
         if (visibleCategories.none { it.id == selectedCategoryId }) {
@@ -213,6 +262,141 @@ fun QuickAddTransactionSheet(
         500_000L to "+500rb"
     )
 
+    val canShowScanButton = editingTransaction == null && onOpenReceiptScanner != null
+    val inputSpotlightSteps = buildList {
+        if (canShowScanButton) {
+            add(
+                SpotlightStep(
+                    targetId = SpotlightTargetId.INPUT_SCAN_RECEIPT,
+                    title = tr("Scan Nota Otomatis (Offline)", "Auto Receipt Scanner (Offline)"),
+                    description = tr(
+                        "Arahkan kamera ke struk belanja atau pilih dari galeri. KasFlo otomatis mengenali nama toko, daftar barang, kategori, dan totalnya.",
+                        "Point the camera at a receipt or pick from gallery. KasFlo auto-detects store, items, category, and total."
+                    ),
+                    actionHint = tr("Berjalan 100% offline tanpa internet", "Runs 100% offline with zero internet"),
+                    icon = Icons.Rounded.DocumentScanner,
+                    cornerRadiusDp = 24f,
+                    extraPaddingDp = 6f,
+                    interactiveActionLabel = tr("Buka Scanner Nota Sekarang", "Open Receipt Scanner Now"),
+                    onInteractiveAction = {
+                        finishInputTutorial()
+                        onOpenReceiptScanner?.invoke()
+                    }
+                )
+            )
+        }
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_FLOW_TOGGLE,
+                title = tr("Pilih Uang Keluar atau Masuk", "Choose Expense or Income"),
+                description = tr(
+                    "Tentukan apakah transaksi ini Uang Keluar (OUT) atau Uang Masuk (IN). Warna aksen dan pilihan kategori menyesuaikan otomatis.",
+                    "Pick Expense (OUT) or Income (IN). Form accent colors and category options update automatically."
+                ),
+                actionHint = tr("Tap tombol di bawah untuk mencoba ganti tipe", "Tap below to try switching type live"),
+                icon = Icons.Rounded.SwapHoriz,
+                cornerRadiusDp = 18f,
+                extraPaddingDp = 6f,
+                interactiveActionLabel = if (isIn) {
+                    tr("Coba Ubah ke Uang Keluar", "Try Switch to Expense")
+                } else {
+                    tr("Coba Ubah ke Uang Masuk", "Try Switch to Income")
+                },
+                onInteractiveAction = {
+                    flowType = if (isIn) FlowType.OUT else FlowType.IN
+                }
+            )
+        )
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_AMOUNT_CALC,
+                title = tr("Nominal & Kalkulator Belanja", "Amount & Inline Calculator"),
+                description = tr(
+                    "Ketik angka atau langsung hitung dengan tombol (+ − × ÷ = C). Chip +10rb hingga +500rb menambah nominal dalam 1 sentuhan.",
+                    "Type an amount or calculate inline with (+ − × ÷ = C). Quick chips (+10rb to +500rb) add amounts in one tap."
+                ),
+                actionHint = tr("Praktis untuk menjumlahkan beberapa item sekaligus", "Handy for adding multiple items together"),
+                icon = Icons.Rounded.Calculate,
+                cornerRadiusDp = 20f,
+                extraPaddingDp = 6f,
+                interactiveActionLabel = if (amountInput == "25000+15000") {
+                    tr("Hitung Hasilnya (= Rp 40.000)", "Evaluate Result (= Rp 40,000)")
+                } else {
+                    tr("Coba Isi: 25.000 + 15.000", "Try Fill: 25,000 + 15,000")
+                },
+                onInteractiveAction = {
+                    amountInput = if (amountInput == "25000+15000") "40000" else "25000+15000"
+                }
+            )
+        )
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_CATEGORY_PICKER,
+                title = tr("Pilih, Edit & Tambah Kategori", "Select, Edit & Add Category"),
+                description = tr(
+                    "Pilih kategori yang sesuai, tekan 'Edit' untuk mengubah nama/ikon/anggaran, atau tap 'Kategori Baru' untuk membuat kategori kustom.",
+                    "Pick a category, tap 'Edit' to update name/icon/budget, or tap 'New Category' to create your own."
+                ),
+                actionHint = tr("Kategori kustom juga otomatis dipakai saat Scan Nota", "Custom categories are also matched by Receipt Scan"),
+                icon = Icons.Rounded.Category,
+                cornerRadiusDp = 16f,
+                extraPaddingDp = 6f,
+                interactiveActionLabel = if (visibleCategories.size > 1) {
+                    tr("Coba Ganti Kategori", "Try Next Category")
+                } else null,
+                onInteractiveAction = if (visibleCategories.size > 1) {
+                    {
+                        val curIdx = visibleCategories.indexOfFirst { it.id == selectedCategoryId }
+                        val nextCat = visibleCategories[(curIdx + 1) % visibleCategories.size]
+                        selectedCategoryId = nextCat.id
+                    }
+                } else null
+            )
+        )
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_META_CHIPS,
+                title = tr("Tanggal, Buku Kas & Lampiran Struk", "Date, Cash Book & Receipt"),
+                description = tr(
+                    "Ganti tanggal bila mencatat transaksi lama, pilih buku kas tujuan, atau lampirkan foto bukti struk dari galeri.",
+                    "Change the date for backdated entries, choose the target cash book, or attach a receipt photo."
+                ),
+                actionHint = tr("Pilih foto memakai Photo Picker tanpa izin galeri penuh", "Uses privacy-safe Photo Picker without broad storage permission"),
+                icon = Icons.Rounded.CalendarToday,
+                cornerRadiusDp = 14f,
+                extraPaddingDp = 6f
+            )
+        )
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_NOTE_FIELD,
+                title = tr("Catatan Singkat (Opsional)", "Short Note (Optional)"),
+                description = tr(
+                    "Tulis keterangan seperti nama toko atau detail barang agar mudah dicari kembali di tab Riwayat.",
+                    "Write a store name or item detail so it is easy to search later in History."
+                ),
+                actionHint = tr("Lanjut untuk melihat tombol Simpan", "Next to see the Save button"),
+                icon = Icons.Rounded.EventNote,
+                cornerRadiusDp = 16f,
+                extraPaddingDp = 6f
+            )
+        )
+        add(
+            SpotlightStep(
+                targetId = SpotlightTargetId.INPUT_SAVE_BUTTON,
+                title = tr("Simpan Transaksi", "Save Transaction"),
+                description = tr(
+                    "Tombol simpan selalu menempel di bawah meski keyboard aktif. Saldo buku kas dan Widget Layar Utama otomatis diperbarui.",
+                    "The save button stays pinned even when the keyboard is open. Your book balance and Home Widget update automatically."
+                ),
+                actionHint = tr("Tutorial input selesai — selamat mencatat!", "Input tutorial complete — ready to save!"),
+                icon = Icons.Rounded.Check,
+                cornerRadiusDp = 18f,
+                extraPaddingDp = 6f
+            )
+        )
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -220,6 +404,33 @@ fun QuickAddTransactionSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
+        ProvideSpotlightRegistry { inputSpotlightRegistry ->
+        val activeInputStepTargetId = inputSpotlightSteps.getOrNull(
+            inputTutorialIndex.coerceIn(0, inputSpotlightSteps.lastIndex.coerceAtLeast(0))
+        )?.targetId
+
+        LaunchedEffect(showInputTutorial, activeInputStepTargetId) {
+            if (showInputTutorial && activeInputStepTargetId != null) {
+                if (activeInputStepTargetId == SpotlightTargetId.INPUT_SCAN_RECEIPT ||
+                    activeInputStepTargetId == SpotlightTargetId.INPUT_FLOW_TOGGLE
+                ) {
+                    formScrollState.animateScrollTo(0)
+                } else if (activeInputStepTargetId != SpotlightTargetId.INPUT_SAVE_BUTTON) {
+                    delay(40)
+                    val targetCoords = inputSpotlightRegistry.coordinatesOf(activeInputStepTargetId)
+                    val parentCoords = scrollContentCoords
+                    if (targetCoords != null && parentCoords != null && targetCoords.isAttached && parentCoords.isAttached) {
+                        val relY = parentCoords.localPositionOf(targetCoords, Offset.Zero).y
+                        val desiredScroll = (relY - scrollViewportHeightPx * 0.25f)
+                            .toInt()
+                            .coerceIn(0, formScrollState.maxValue)
+                        formScrollState.animateScrollTo(desiredScroll)
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -241,22 +452,27 @@ fun QuickAddTransactionSheet(
                         tr("Catat Cepat", "Quick Add")
                     },
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (editingTransaction == null && onOpenReceiptScanner != null) {
+                    if (canShowScanButton) {
                         Surface(
-                            onClick = onOpenReceiptScanner,
+                            onClick = { onOpenReceiptScanner?.invoke() },
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier.testTag("quick_add_scan_receipt_button")
+                            modifier = Modifier
+                                .spotlightTarget(SpotlightTargetId.INPUT_SCAN_RECEIPT)
+                                .testTag("quick_add_scan_receipt_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -275,6 +491,21 @@ fun QuickAddTransactionSheet(
                             }
                         }
                     }
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            inputTutorialIndex = 0
+                            showInputTutorial = true
+                        },
+                        modifier = Modifier.testTag("quick_add_help_tutorial")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                            contentDescription = stringResource(R.string.cd_open_input_tutorial),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -289,7 +520,9 @@ fun QuickAddTransactionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+                    .onSizeChanged { scrollViewportHeightPx = it.height }
+                    .verticalScroll(formScrollState)
+                    .onGloballyPositioned { scrollContentCoords = it }
                     .padding(horizontal = 20.dp)
                     .padding(top = 6.dp, bottom = 14.dp)
             ) {
@@ -297,6 +530,7 @@ fun QuickAddTransactionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .spotlightTarget(SpotlightTargetId.INPUT_FLOW_TOGGLE)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
                     .padding(4.dp),
@@ -328,7 +562,9 @@ fun QuickAddTransactionSheet(
 
             // Step 2: Calculator-Enabled Amount Input + Operator Bar + Quick Shortcuts
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(SpotlightTargetId.INPUT_AMOUNT_CALC),
                 shape = RoundedCornerShape(20.dp),
                 color = accentColor.copy(alpha = 0.08f),
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
@@ -545,6 +781,11 @@ fun QuickAddTransactionSheet(
             Spacer(Modifier.height(16.dp))
 
             // Step 3: Visual Category Picker (Editable Inline!)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .spotlightTarget(SpotlightTargetId.INPUT_CATEGORY_PICKER)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -725,6 +966,7 @@ fun QuickAddTransactionSheet(
                     }
                 }
             }
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -732,6 +974,7 @@ fun QuickAddTransactionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .spotlightTarget(SpotlightTargetId.INPUT_META_CHIPS)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -890,6 +1133,7 @@ fun QuickAddTransactionSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .spotlightTarget(SpotlightTargetId.INPUT_NOTE_FIELD)
                     .testTag("quick_add_note_input")
             )
             }
@@ -943,6 +1187,7 @@ fun QuickAddTransactionSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .spotlightTarget(SpotlightTargetId.INPUT_SAVE_BUTTON)
                             .testTag("save_transaction_button")
                     ) {
                         Text(
@@ -954,6 +1199,21 @@ fun QuickAddTransactionSheet(
                     }
                 }
             }
+        }
+
+        if (showInputTutorial) {
+            InteractiveSpotlightOverlay(
+                steps = inputSpotlightSteps,
+                registry = inputSpotlightRegistry,
+                currentIndex = inputTutorialIndex,
+                onIndexChange = { inputTutorialIndex = it },
+                onFinish = { finishInputTutorial() },
+                useSystemBarsPadding = false,
+                testTagPrefix = "input_spotlight",
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        }
         }
     }
 

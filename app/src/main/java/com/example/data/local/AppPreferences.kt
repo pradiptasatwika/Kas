@@ -103,6 +103,8 @@ class AppPreferences(private val context: Context) {
         val CATEGORIES_V2_BACKFILLED = booleanPreferencesKey("categories_v2_backfilled")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
+        val INPUT_TUTORIAL_COMPLETED = booleanPreferencesKey("input_tutorial_completed")
+        val SETTINGS_TUTORIAL_COMPLETED = booleanPreferencesKey("settings_tutorial_completed")
         val WIDGET_BALANCE_SCOPE = stringPreferencesKey("widget_balance_scope")
         val HIDE_BALANCE = booleanPreferencesKey("hide_balance")
     }
@@ -139,6 +141,14 @@ class AppPreferences(private val context: Context) {
 
     val tutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.TUTORIAL_COMPLETED] ?: false
+    }
+
+    val inputTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.INPUT_TUTORIAL_COMPLETED] ?: false
+    }
+
+    val settingsTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SETTINGS_TUTORIAL_COMPLETED] ?: false
     }
 
     val widgetBalanceScope: Flow<String> = context.dataStore.data.map { prefs ->
@@ -206,6 +216,18 @@ class AppPreferences(private val context: Context) {
     suspend fun setTutorialCompleted(completed: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.TUTORIAL_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setInputTutorialCompleted(completed: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.INPUT_TUTORIAL_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setSettingsTutorialCompleted(completed: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SETTINGS_TUTORIAL_COMPLETED] = completed
         }
     }
 

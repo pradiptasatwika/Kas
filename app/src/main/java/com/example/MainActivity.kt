@@ -90,9 +90,11 @@ import com.example.ui.AppTab
 import com.example.ui.KasFloViewModel
 import com.example.ui.components.BookSwitcherSheet
 import com.example.ui.components.InAppUpdateSheet
+import com.example.ui.components.InteractiveSpotlightOverlay
 import com.example.ui.components.InteractiveTutorialOverlay
 import com.example.ui.components.ProvideSpotlightRegistry
 import com.example.ui.components.SpotlightTargetId
+import com.example.ui.components.rememberSettingsSpotlightSteps
 import com.example.ui.components.SpotlightTutorialOverlay
 import com.example.ui.components.TransactionDetailSheet
 import com.example.ui.components.UpdateStatusBanner
@@ -238,6 +240,8 @@ private fun KasFloAppRoot(
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
     val showUpdateSheet by viewModel.showUpdateSheet.collectAsStateWithLifecycle()
     val showSpotlightTutorial by viewModel.showTutorial.collectAsStateWithLifecycle()
+    val inputTutorialCompleted by viewModel.inputTutorialCompleted.collectAsStateWithLifecycle()
+    val settingsTutorialCompleted by viewModel.settingsTutorialCompleted.collectAsStateWithLifecycle()
     val widgetBalanceScope by viewModel.widgetBalanceScope.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -275,6 +279,9 @@ private fun KasFloAppRoot(
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showQuickCreateBook by remember { mutableStateOf(false) }
     var showSandboxTutorial by rememberSaveable { mutableStateOf(false) }
+    var showSettingsSpotlight by rememberSaveable { mutableStateOf(false) }
+    var settingsSpotlightIndex by rememberSaveable { mutableIntStateOf(0) }
+    var autoTriggeredSettingsTutorial by rememberSaveable { mutableStateOf(false) }
     var isAnalyticsExpanded by rememberSaveable { mutableStateOf(true) }
 
     val triggerPinWidget: () -> Unit = {
@@ -309,8 +316,69 @@ private fun KasFloAppRoot(
 
     LaunchedEffect(showSpotlightTutorial) {
         if (showSpotlightTutorial) {
+            showSettingsSpotlight = false
             currentTab = AppTab.DASHBOARD
         }
+    }
+
+    LaunchedEffect(
+        currentTab,
+        settingsTutorialCompleted,
+        showSpotlightTutorial,
+        showSandboxTutorial,
+        showQuickAdd,
+        showReceiptScanner,
+        showUpdateSheet
+    ) {
+        if (
+            currentTab == AppTab.SETTINGS &&
+            settingsTutorialCompleted == false &&
+            !autoTriggeredSettingsTutorial &&
+            !showSpotlightTutorial &&
+            !showSandboxTutorial &&
+            !showQuickAdd &&
+            !showReceiptScanner &&
+            !showUpdateSheet
+        ) {
+            autoTriggeredSettingsTutorial = true
+            settingsSpotlightIndex = 0
+            showSettingsSpotlight = true
+        }
+        if (currentTab != AppTab.SETTINGS && showSettingsSpotlight) {
+            showSettingsSpotlight = false
+        }
+    }
+
+    val settingsSpotlightSteps = rememberSettingsSpotlightSteps(
+        onToggleLanguage = {
+            val nextLang = if (uiState.language == com.example.data.local.AppLanguage.INDONESIAN) {
+                com.example.data.local.AppLanguage.ENGLISH
+            } else {
+                com.example.data.local.AppLanguage.INDONESIAN
+            }
+            viewModel.setLanguage(nextLang)
+        },
+        onCycleThemeMode = { viewModel.cycleThemeMode() },
+        onOpenSandboxGuide = {
+            showSettingsSpotlight = false
+            viewModel.completeSettingsTutorial()
+            showSandboxTutorial = true
+        }
+    )
+
+    val activeSettingsSpotlightTargetId = if (
+        showSettingsSpotlight &&
+        currentTab == AppTab.SETTINGS &&
+        !showQuickAdd &&
+        !showReceiptScanner &&
+        !showSandboxTutorial &&
+        !showUpdateSheet
+    ) {
+        settingsSpotlightSteps.getOrNull(
+            settingsSpotlightIndex.coerceIn(0, settingsSpotlightSteps.lastIndex)
+        )?.targetId
+    } else {
+        null
     }
 
     LaunchedEffect(snackbarMessage) {
@@ -568,7 +636,13 @@ private fun KasFloAppRoot(
                                     onSelectFontSize = { viewModel.setFontSize(it) },
                                     onSelectWidgetBalanceScope = { viewModel.setWidgetBalanceScope(it) },
                                     onPinHomeWidget = triggerPinWidget,
+                                    activeSpotlightTargetId = activeSettingsSpotlightTargetId,
+                                    onStartSettingsSpotlight = {
+                                        settingsSpotlightIndex = 0
+                                        showSettingsSpotlight = true
+                                    },
                                     onStartSpotlightTour = {
+                                        showSettingsSpotlight = false
                                         currentTab = AppTab.DASHBOARD
                                         viewModel.openTutorial()
                                     },
@@ -613,6 +687,35 @@ private fun KasFloAppRoot(
                 viewModel.completeTutorial()
                 showSandboxTutorial = true
             }
+        )
+    }
+
+    // Live Spotlight Tour for Settings & Data screen
+    if (
+        showSettingsSpotlight &&
+        currentTab == AppTab.SETTINGS &&
+        !showSpotlightTutorial &&
+        !showQuickAdd &&
+        !showReceiptScanner &&
+        !showSandboxTutorial &&
+        !showUpdateSheet
+    ) {
+        InteractiveSpotlightOverlay(
+            steps = settingsSpotlightSteps,
+            registry = spotlightRegistry,
+            currentIndex = settingsSpotlightIndex,
+            onIndexChange = { settingsSpotlightIndex = it },
+            onFinish = {
+                showSettingsSpotlight = false
+                viewModel.completeSettingsTutorial()
+            },
+            secondaryActionLabel = tr(uiState.language, "Coba Simulasi", "Try Sandbox"),
+            onSecondaryAction = {
+                showSettingsSpotlight = false
+                viewModel.completeSettingsTutorial()
+                showSandboxTutorial = true
+            },
+            testTagPrefix = "settings_spotlight"
         )
     }
 
@@ -713,6 +816,8 @@ private fun KasFloAppRoot(
             initialFlowType = quickAddInitialFlow,
             editingTransaction = editingTransaction,
             scannedPrefill = quickAddPrefill,
+            inputTutorialCompleted = inputTutorialCompleted,
+            onCompleteInputTutorial = { viewModel.completeInputTutorial() },
             onOpenReceiptScanner = {
                 showQuickAdd = false
                 showReceiptScanner = true

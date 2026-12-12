@@ -151,6 +151,18 @@ class KasFloViewModel(
     private val _showTutorial = MutableStateFlow(false)
     val showTutorial: StateFlow<Boolean> = _showTutorial.asStateFlow()
 
+    val inputTutorialCompleted: StateFlow<Boolean?> = repository.inputTutorialCompleted.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
+    val settingsTutorialCompleted: StateFlow<Boolean?> = repository.settingsTutorialCompleted.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
     private val _availableRelease = MutableStateFlow<ReleaseInfo?>(null)
     val availableRelease: StateFlow<ReleaseInfo?> = _availableRelease.asStateFlow()
 
@@ -395,6 +407,18 @@ class KasFloViewModel(
         _showTutorial.value = false
         viewModelScope.launch {
             repository.setTutorialCompleted(true)
+        }
+    }
+
+    fun completeInputTutorial() {
+        viewModelScope.launch {
+            repository.setInputTutorialCompleted(true)
+        }
+    }
+
+    fun completeSettingsTutorial() {
+        viewModelScope.launch {
+            repository.setSettingsTutorialCompleted(true)
         }
     }
 
