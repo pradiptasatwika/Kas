@@ -9,12 +9,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sync
@@ -61,6 +65,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +82,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +107,14 @@ import com.example.util.DateUtils
 import com.example.util.FeedbackCategory
 import com.example.util.FeedbackHelper
 import com.example.util.FormatUtils
+import kotlinx.coroutines.delay
+
+private enum class SettingsGroup(val key: String) {
+    APPEARANCE("appearance"),
+    DATA("data"),
+    WIDGET_GUIDE("widget_guide"),
+    APP("app")
+}
 
 @Composable
 fun SettingsDataScreen(
@@ -137,6 +151,7 @@ fun SettingsDataScreen(
     val context = LocalContext.current
     val flowColors = LocalFlowColors.current
     val listState = rememberLazyListState()
+    var selectedGroup by remember { mutableStateOf(SettingsGroup.APPEARANCE) }
     var csvActiveBookOnly by remember { mutableStateOf(false) }
     var showSampleConfirm by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -146,18 +161,38 @@ fun SettingsDataScreen(
     var includeDeviceInfo by remember { mutableStateOf(true) }
 
     LaunchedEffect(activeSpotlightTargetId) {
-        val targetItemIndex = when (activeSpotlightTargetId) {
-            SpotlightTargetId.SETTINGS_LANGUAGE -> 1
-            SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY -> 2
-            SpotlightTargetId.SETTINGS_WIDGET -> 3
-            SpotlightTargetId.SETTINGS_GUIDES -> 4
-            SpotlightTargetId.SETTINGS_BACKUP_EXPORT -> 5
-            SpotlightTargetId.SETTINGS_UPDATES -> 6
-            SpotlightTargetId.SETTINGS_FEEDBACK_RESET -> 8
+        val targetGroup = when (activeSpotlightTargetId) {
+            SpotlightTargetId.SETTINGS_LANGUAGE,
+            SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY -> SettingsGroup.APPEARANCE
+            SpotlightTargetId.SETTINGS_BACKUP_EXPORT,
+            SpotlightTargetId.SETTINGS_FEEDBACK_RESET -> SettingsGroup.DATA
+            SpotlightTargetId.SETTINGS_WIDGET,
+            SpotlightTargetId.SETTINGS_GUIDES -> SettingsGroup.WIDGET_GUIDE
+            SpotlightTargetId.SETTINGS_UPDATES -> SettingsGroup.APP
             else -> null
         }
-        if (targetItemIndex != null) {
-            listState.animateScrollToItem(index = targetItemIndex, scrollOffset = -12)
+        if (targetGroup != null) {
+            selectedGroup = targetGroup
+            delay(45)
+            val targetItemIndex = when (activeSpotlightTargetId) {
+                SpotlightTargetId.SETTINGS_LANGUAGE -> 0
+                SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY -> 1
+                SpotlightTargetId.SETTINGS_BACKUP_EXPORT -> 0
+                SpotlightTargetId.SETTINGS_FEEDBACK_RESET -> 1
+                SpotlightTargetId.SETTINGS_WIDGET -> 0
+                SpotlightTargetId.SETTINGS_GUIDES -> 1
+                SpotlightTargetId.SETTINGS_UPDATES -> 0
+                else -> null
+            }
+            if (targetItemIndex != null) {
+                listState.animateScrollToItem(index = targetItemIndex, scrollOffset = -12)
+            }
+        }
+    }
+
+    LaunchedEffect(selectedGroup) {
+        if (activeSpotlightTargetId == null) {
+            listState.scrollToItem(0)
         }
     }
 
@@ -185,13 +220,15 @@ fun SettingsDataScreen(
         if (uri != null) onInspectSpreadsheetFile(uri)
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        item {
+    Column(modifier = modifier.fillMaxSize()) {
+        // Fixed Top Header & Functional Category Switcher (keeps navigation zero-scroll!)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 10.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -200,15 +237,16 @@ fun SettingsDataScreen(
                     painter = painterResource(id = R.drawable.ic_inout_flow_symbol),
                     contentDescription = "Logo KasFlo",
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "KasFlo",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.width(6.dp))
@@ -228,11 +266,13 @@ fun SettingsDataScreen(
                     }
                     Text(
                         text = tr(
-                            "Data & Tampilan • 100% offline-first di SQLite lokal",
-                            "Data & Appearance • 100% offline-first in local SQLite"
+                            "Pengaturan & Data • 100% offline-first lokal",
+                            "Settings & Data • 100% offline-first local"
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = flowColors.subtleText
+                        color = flowColors.subtleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 IconButton(
@@ -246,102 +286,68 @@ fun SettingsDataScreen(
                     )
                 }
             }
-        }
 
-        // App Language Switcher Card (Instant Live Switching)
-        item {
-            DashboardSectionCard(
-                title = tr("Bahasa Aplikasi", "App Language"),
-                subtitle = tr(
-                    "Pilih bahasa tampilan aplikasi • Berubah langsung tanpa restart",
-                    "Choose display language • Applies instantly without restart"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_LANGUAGE)
+            // Functional Category Pills
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, flowColors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = uiState.language == lang
+                    val groups = listOf(
+                        Triple(SettingsGroup.APPEARANCE, Icons.Rounded.Palette, tr("Tampilan", "Display")),
+                        Triple(SettingsGroup.DATA, Icons.Rounded.TableChart, tr("Data", "Data")),
+                        Triple(SettingsGroup.WIDGET_GUIDE, Icons.Rounded.Widgets, tr("Widget & Tur", "Widgets")),
+                        Triple(SettingsGroup.APP, Icons.Rounded.SystemUpdate, tr("Aplikasi", "App"))
+                    )
+                    groups.forEach { (group, icon, label) ->
+                        val selected = selectedGroup == group
+                        val hasUpdateBadge = group == SettingsGroup.APP && availableRelease != null
                         Surface(
-                            onClick = { onSelectLanguage(lang) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            },
-                            border = BorderStroke(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
-                            ),
+                            onClick = { selectedGroup = group },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("language_option_${lang.code}")
+                                .minimumInteractiveComponentSize()
+                                .testTag("settings_group_${group.key}")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Column(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
-                                            } else {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = lang.badge,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
+                                Box {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else flowColors.subtleText,
+                                        modifier = Modifier.size(18.dp)
                                     )
+                                    if (hasUpdateBadge) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(if (selected) Color.White else flowColors.inflow)
+                                        )
+                                    }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = lang.nativeLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (lang == AppLanguage.INDONESIAN) "Indonesia" else "English (US)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
-                                        } else {
-                                            flowColors.subtleText
-                                        },
-                                        maxLines = 1
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Translate,
-                                    contentDescription = null,
-                                    tint = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        flowColors.subtleText
-                                    },
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -350,672 +356,852 @@ fun SettingsDataScreen(
             }
         }
 
-        // Theme, Color Preset, Font & Font Size Card
-        item {
-            DashboardSectionCard(
-                title = tr("Tema & Tipografi", "Theme & Typography"),
-                subtitle = tr(
-                    "Atur mode warna, preset tema, gaya font, dan ukuran teks",
-                    "Customize color mode, theme preset, font style, and text size"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // 1. Light / Dark / System Mode
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = tr("Mode Layar", "Display Mode"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (selectedGroup) {
+                SettingsGroup.APPEARANCE -> {
+                    // 1. App Language Switcher Card (Instant Live Switching)
+                    item(key = "lang_card") {
+                        DashboardSectionCard(
+                            title = tr("Bahasa Aplikasi", "App Language"),
+                            subtitle = tr(
+                                "Berubah langsung di seluruh layar tanpa restart",
+                                "Applies instantly across all screens without restart"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_LANGUAGE)
                         ) {
-                            ThemeMode.entries.forEach { mode ->
-                                val selected = uiState.themeMode == mode
-                                Surface(
-                                    onClick = { onSelectThemeMode(mode) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("theme_option_${mode.key}")
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
-                                        contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AppLanguage.entries.forEach { lang ->
+                                    val selected = uiState.language == lang
+                                    Surface(
+                                        onClick = { onSelectLanguage(lang) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("language_option_${lang.code}")
                                     ) {
-                                        Text(
-                                            text = mode.displayLabel(uiState.language),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. Color Theme Presets
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = tr("Preset Warna Tema", "Theme Color Preset"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(ThemePreset.entries, key = { it.key }) { preset ->
-                                val selected = uiState.themePreset == preset
-                                val lightSwatch = Color(preset.lightAccentHex)
-                                val darkSwatch = Color(preset.darkAccentHex)
-                                Surface(
-                                    onClick = { onSelectThemePreset(preset) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                    },
-                                    border = BorderStroke(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
-                                    ),
-                                    modifier = Modifier.testTag("theme_preset_${preset.key}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .background(lightSwatch),
-                                            contentAlignment = Alignment.Center
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(9.dp)
+                                                    .size(28.dp)
                                                     .clip(CircleShape)
-                                                    .background(darkSwatch)
-                                            )
-                                            if (selected) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Check,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
+                                                    .background(
+                                                        if (selected) {
+                                                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                                                        } else {
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = lang.badge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    }
                                                 )
                                             }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = if (lang == AppLanguage.INDONESIAN) "Indonesia" else "English",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = if (lang == AppLanguage.INDONESIAN) "Bahasa ID" else "English (US)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+                                                    } else {
+                                                        flowColors.subtleText
+                                                    },
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = if (selected) Icons.Rounded.Check else Icons.Rounded.Translate,
+                                                contentDescription = null,
+                                                tint = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    flowColors.subtleText
+                                                },
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
-                                        Text(
-                                            text = preset.displayLabel(uiState.language),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
-                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    // 3. Font Family Picker (each option previews its own bundled font!)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = tr("Pilihan Font", "Font Family"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
+                    // 2. Theme, Color Preset, Font & Font Size Card
+                    item(key = "theme_card") {
+                        DashboardSectionCard(
+                            title = tr("Tema & Tipografi", "Theme & Typography"),
+                            subtitle = tr(
+                                "Mode layar, palet warna, jenis font, & ukuran teks",
+                                "Display mode, color palette, font style, & text scale"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_THEME_TYPOGRAPHY)
                         ) {
-                            items(AppFontOption.entries, key = { it.key }) { option ->
-                                val selected = uiState.fontOption == option
-                                val previewFamily = fontFamilyFor(option)
-                                Surface(
-                                    onClick = { onSelectFontOption(option) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-                                    },
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
-                                    ),
-                                    modifier = Modifier.testTag("font_option_${option.key}")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                // Light / Dark / System Mode
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        text = tr("Mode Layar", "Display Mode"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        ThemeMode.entries.forEach { mode ->
+                                            val selected = uiState.themeMode == mode
+                                            Surface(
+                                                onClick = { onSelectThemeMode(mode) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("theme_option_${mode.key}")
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = mode.displayLabel(uiState.language),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Color Theme Presets
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        text = tr("Preset Warna Tema", "Theme Color Preset"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(ThemePreset.entries, key = { it.key }) { preset ->
+                                            val selected = uiState.themePreset == preset
+                                            val lightSwatch = Color(preset.lightAccentHex)
+                                            val darkSwatch = Color(preset.darkAccentHex)
+                                            Surface(
+                                                onClick = { onSelectThemePreset(preset) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                                                ),
+                                                modifier = Modifier.testTag("theme_preset_${preset.key}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(20.dp)
+                                                            .clip(CircleShape)
+                                                            .background(lightSwatch),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(8.dp)
+                                                                .clip(CircleShape)
+                                                                .background(darkSwatch)
+                                                        )
+                                                        if (selected) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Check,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = preset.displayLabel(uiState.language),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Font Family Picker
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        text = tr("Pilihan Font", "Font Family"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(AppFontOption.entries, key = { it.key }) { option ->
+                                            val selected = uiState.fontOption == option
+                                            val previewFamily = fontFamilyFor(option)
+                                            Surface(
+                                                onClick = { onSelectFontOption(option) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                                },
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                                                ),
+                                                modifier = Modifier.testTag("font_option_${option.key}")
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Aa 123",
+                                                        fontFamily = previewFamily,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 14.sp,
+                                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Text(
+                                                        text = option.label,
+                                                        fontFamily = previewFamily,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1
+                                                    )
+                                                    Text(
+                                                        text = option.displayTagline(uiState.language),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f) else flowColors.subtleText,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Font Size Scale Picker + Inline Live Preview
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Aa 123",
-                                            fontFamily = previewFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = option.label,
-                                            fontFamily = previewFamily,
+                                            text = tr("Ukuran Font", "Font Size"),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = option.displayTagline(uiState.language),
+                                            text = "${(uiState.fontSize.scale * 100).toInt()}% • Rp 1.250.000",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f) else flowColors.subtleText,
-                                            maxLines = 1
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        FontSizeOption.entries.forEach { sizeOption ->
+                                            val selected = uiState.fontSize == sizeOption
+                                            Surface(
+                                                onClick = { onSelectFontSize(sizeOption) },
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("font_size_${sizeOption.key}")
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = sizeOption.displayLabel(uiState.language),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    // 4. Font Size Scale Picker
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                SettingsGroup.DATA -> {
+                    // 1. Compact 2-Column Export, Backup & Restore Card
+                    item(key = "data_backup_card") {
+                        DashboardSectionCard(
+                            title = tr("Ekspor, Backup & Restore", "Export, Backup & Restore"),
+                            subtitle = tr(
+                                "${uiState.activeBooks.size + uiState.archivedBooks.size} buku kas • ${uiState.allCategories.size} kategori • ${uiState.totalTransactionCountAllBooks} transaksi",
+                                "${uiState.activeBooks.size + uiState.archivedBooks.size} cash books • ${uiState.allCategories.size} categories • ${uiState.totalTransactionCountAllBooks} transactions"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_BACKUP_EXPORT)
                         ) {
-                            Text(
-                                text = tr("Ukuran Font", "Font Size"),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${(uiState.fontSize.scale * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            FontSizeOption.entries.forEach { sizeOption ->
-                                val selected = uiState.fontSize == sizeOption
-                                Surface(
-                                    onClick = { onSelectFontSize(sizeOption) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary else flowColors.cardBorder
-                                    ),
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("font_size_${sizeOption.key}")
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                                        contentAlignment = Alignment.Center
+                                    CompactGridActionCard(
+                                        icon = Icons.Rounded.FileDownload,
+                                        title = tr("Ekspor CSV (Buku Aktif)", "Export CSV (Active Book)"),
+                                        subtitle = uiState.activeBook?.name ?: "-",
+                                        accentColor = flowColors.inflow,
+                                        onClick = {
+                                            csvActiveBookOnly = true
+                                            csvExportLauncher.launch("kasflo_buku_${DateUtils.timestampFileSuffix()}.csv")
+                                        },
+                                        testTag = "export_csv_active_button",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                    CompactGridActionCard(
+                                        icon = Icons.Rounded.Download,
+                                        title = tr("Ekspor CSV (Semua)", "Export CSV (All Books)"),
+                                        subtitle = tr("Semua buku dalam 1 file", "All books in 1 CSV"),
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        onClick = {
+                                            csvActiveBookOnly = false
+                                            csvExportLauncher.launch("kasflo_semua_${DateUtils.timestampFileSuffix()}.csv")
+                                        },
+                                        testTag = "export_csv_all_button",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CompactGridActionCard(
+                                        icon = Icons.Rounded.Download,
+                                        title = tr("Backup Penuh (JSON)", "Full Backup (JSON)"),
+                                        subtitle = tr("Buku, kategori & catatan", "Books, categories & notes"),
+                                        accentColor = MaterialTheme.colorScheme.secondary,
+                                        onClick = {
+                                            jsonBackupLauncher.launch("kasflo_backup_${DateUtils.timestampFileSuffix()}.json")
+                                        },
+                                        testTag = "export_json_backup_button",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                    CompactGridActionCard(
+                                        icon = Icons.Rounded.TableChart,
+                                        title = tr("Impor Excel / CSV", "Import Excel / CSV"),
+                                        subtitle = tr("Deteksi otomatis .xlsx/.csv", "Auto-map .xlsx or .csv"),
+                                        accentColor = flowColors.inflow,
+                                        onClick = {
+                                            excelImportLauncher.launch(
+                                                arrayOf(
+                                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                    "text/csv",
+                                                    "text/comma-separated-values",
+                                                    "application/csv",
+                                                    "application/vnd.ms-excel",
+                                                    "*/*"
+                                                )
+                                            )
+                                        },
+                                        testTag = "restore_excel_button",
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
+
+                                ActionTileButton(
+                                    icon = Icons.Rounded.Restore,
+                                    title = tr("Restore Data dari Backup JSON", "Restore from JSON Backup"),
+                                    subtitle = tr(
+                                        "Validasi struktur & proteksi anti-rusak otomatis",
+                                        "Schema validation & automatic corruption protection"
+                                    ),
+                                    accentColor = flowColors.warning,
+                                    onClick = {
+                                        jsonRestoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    },
+                                    testTag = "restore_json_button"
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Sample Data & Reset Card
+                    item(key = "data_reset_card") {
+                        DashboardSectionCard(
+                            title = tr("Data Contoh & Reset", "Sample Data & Reset"),
+                            subtitle = tr(
+                                "Coba tampilan dashboard atau mulai dari buku kosong",
+                                "Explore dashboard with sample data or start fresh"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_FEEDBACK_RESET)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showSampleConfirm = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("reload_sample_data_button")
                                     ) {
+                                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
                                         Text(
-                                            text = sizeOption.displayLabel(uiState.language),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            text = tr("Data Contoh", "Sample Data"),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showClearConfirm = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, flowColors.outflow.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = flowColors.outflow),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("clear_all_data_button")
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = tr("Hapus Semua", "Clear All"),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
+
+                                Surface(
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CloudOff,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = tr(
+                                                "Disimpan 100% offline di SQLite internal HP Anda.",
+                                                "Stored 100% offline in your phone's local SQLite."
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = flowColors.subtleText
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
+                }
 
-                        // Compact live preview banner
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            border = BorderStroke(1.dp, flowColors.cardBorder),
-                            modifier = Modifier.fillMaxWidth()
+                SettingsGroup.WIDGET_GUIDE -> {
+                    // 1. Home Screen Quick-Add Widget Card
+                    item(key = "widget_card") {
+                        DashboardSectionCard(
+                            title = tr("Widget Layar Utama", "Home Screen Widget"),
+                            subtitle = tr(
+                                "Catat lewat jendela melayang tanpa buka aplikasi • Auto-sinkron",
+                                "Record via floating popup without opening the app • Auto-sync"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_WIDGET)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ActionTileButton(
+                                    icon = Icons.Rounded.Widgets,
+                                    title = tr("Pasang Widget KasFlo Catat Cepat", "Pin KasFlo Quick Add Widget"),
+                                    subtitle = tr(
+                                        "Semi-transparan 80% + tombol instan + Masuk & - Keluar",
+                                        "80% frosted glass + instant + Income & - Expense buttons"
+                                    ),
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = onPinHomeWidget,
+                                    testTag = "pin_home_widget_button"
+                                )
+
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        text = tr("Saldo yang Ditampilkan di Widget", "Balance Displayed on Widget"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        item {
+                                            WidgetScopeChip(
+                                                label = tr("Semua Buku", "All Books"),
+                                                icon = Icons.Rounded.Layers,
+                                                selected = widgetBalanceScope == AppPreferences.SCOPE_ALL_BOOKS,
+                                                onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ALL_BOOKS) },
+                                                testTag = "widget_scope_all"
+                                            )
+                                        }
+                                        item {
+                                            WidgetScopeChip(
+                                                label = tr("Ikuti Buku Aktif", "Follow Active Book"),
+                                                icon = Icons.Rounded.Sync,
+                                                selected = widgetBalanceScope == AppPreferences.SCOPE_ACTIVE_BOOK,
+                                                onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ACTIVE_BOOK) },
+                                                testTag = "widget_scope_active"
+                                            )
+                                        }
+                                        items(uiState.activeBooks, key = { it.book.id }) { bookWithBalance ->
+                                            val scopeKey = AppPreferences.bookScope(bookWithBalance.book.id)
+                                            WidgetScopeChip(
+                                                label = bookWithBalance.book.name,
+                                                icon = Icons.Rounded.AccountBalanceWallet,
+                                                selected = widgetBalanceScope == scopeKey,
+                                                onClick = { onSelectWidgetBalanceScope(scopeKey) },
+                                                testTag = "widget_scope_book_${bookWithBalance.book.id}"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Interactive Tutorial & Feature Guide Card
+                    item(key = "guides_card") {
+                        DashboardSectionCard(
+                            title = tr("Panduan & Tutorial Fitur", "Feature Guide & Tutorials"),
+                            subtitle = tr(
+                                "Kenali fungsi tombol dan fitur KasFlo secara interaktif",
+                                "Explore KasFlo buttons and features interactively"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_GUIDES)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ActionTileButton(
+                                    icon = Icons.Rounded.Tune,
+                                    title = tr("Tur Interaktif Pengaturan", "Interactive Settings Tour"),
+                                    subtitle = tr(
+                                        "Kenali bahasa, tema, data, widget, & update di layar ini",
+                                        "Explore language, themes, data, widget, & updates here"
+                                    ),
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    onClick = onStartSettingsSpotlight,
+                                    testTag = "start_settings_spotlight_button"
+                                )
+                                ActionTileButton(
+                                    icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                                    title = tr("Tur Sorotan Dashboard", "Dashboard Spotlight Tour"),
+                                    subtitle = tr(
+                                        "Sorot langsung tombol & menu utama di layar Ringkasan",
+                                        "Highlight key buttons & menus on the Overview screen"
+                                    ),
+                                    accentColor = MaterialTheme.colorScheme.secondary,
+                                    onClick = onStartSpotlightTour,
+                                    testTag = "start_spotlight_tour_button"
+                                )
+                                ActionTileButton(
+                                    icon = Icons.Rounded.TouchApp,
+                                    title = tr("Simulasi Interaktif Fitur", "Interactive Feature Sandbox"),
+                                    subtitle = tr(
+                                        "Coba simulasi multi-buku, catat cepat, analitik, & widget",
+                                        "Try multi-book, quick add, analytics, & widget walkthrough"
+                                    ),
+                                    accentColor = flowColors.inflow,
+                                    onClick = onOpenInteractiveGuide,
+                                    testTag = "open_interactive_guide_button"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsGroup.APP -> {
+                    // 1. In-App Update Pipeline Card
+                    item(key = "updates_card") {
+                        DashboardSectionCard(
+                            title = tr("Pembaruan Aplikasi (In-App)", "App Updates (In-App)"),
+                            subtitle = tr(
+                                "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif",
+                                "Installed version: v${BuildConfig.VERSION_NAME} • Auto-check enabled"
+                            ),
+                            modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_UPDATES)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (availableRelease != null) {
+                                    Surface(
+                                        onClick = onCheckForUpdates,
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = flowColors.inflowContainer.copy(alpha = 0.55f),
+                                        border = BorderStroke(1.dp, flowColors.inflow.copy(alpha = 0.4f)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                tint = flowColors.inflow,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = tr(
+                                                        "Pembaruan v${availableRelease.versionName} Tersedia!",
+                                                        "Update v${availableRelease.versionName} Available!"
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = flowColors.inflow
+                                                )
+                                                Text(
+                                                    text = tr(
+                                                        "Ketuk untuk melihat Apa yang Baru & pasang langsung",
+                                                        "Tap to see What's New & install directly"
+                                                    ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = flowColors.subtleText
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Text(
-                                    text = tr("Pratinjau teks & angka", "Text & number preview"),
+                                    text = tr(
+                                        "Cek otomatis dari GitHub Releases (pradiptasatwika/Kas). Installer APK dihapus otomatis selesai pasang.",
+                                        "Auto-checks GitHub Releases (pradiptasatwika/Kas). APK installer is auto-deleted after install."
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = flowColors.subtleText
                                 )
-                                Text(
-                                    text = "Rp 1.250.000",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
-        // Home Screen Quick-Add Widget Card
-        item {
-            DashboardSectionCard(
-                title = tr("Widget Layar Utama", "Home Screen Widget"),
-                subtitle = tr(
-                    "Catat lewat jendela melayang tanpa buka aplikasi • Auto-sinkron",
-                    "Record via floating popup without opening the app • Auto-sync"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_WIDGET)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTileButton(
-                        icon = Icons.Rounded.Widgets,
-                        title = tr("Pasang Widget KasFlo Catat Cepat", "Pin KasFlo Quick Add Widget"),
-                        subtitle = tr(
-                            "Tampilan semi-transparan 80% + tombol instan + Masuk & - Keluar",
-                            "80% frosted glass style + instant + Income & - Expense buttons"
-                        ),
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onPinHomeWidget,
-                        testTag = "pin_home_widget_button"
-                    )
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = tr("Total Saldo yang Ditampilkan di Widget", "Balance Displayed on Widget"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = tr(
-                                "Pilih buku tertentu, ikuti buku aktif, atau total semua buku (bisa juga diganti langsung dengan mengetuk pill di widget).",
-                                "Pick a specific book, follow the active book, or combine all books (you can also tap the pill on the widget)."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = flowColors.subtleText
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            item {
-                                WidgetScopeChip(
-                                    label = tr("Semua Buku", "All Books"),
-                                    icon = Icons.Rounded.Layers,
-                                    selected = widgetBalanceScope == AppPreferences.SCOPE_ALL_BOOKS,
-                                    onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ALL_BOOKS) },
-                                    testTag = "widget_scope_all"
-                                )
-                            }
-                            item {
-                                WidgetScopeChip(
-                                    label = tr("Ikuti Buku Aktif", "Follow Active Book"),
-                                    icon = Icons.Rounded.Sync,
-                                    selected = widgetBalanceScope == AppPreferences.SCOPE_ACTIVE_BOOK,
-                                    onClick = { onSelectWidgetBalanceScope(AppPreferences.SCOPE_ACTIVE_BOOK) },
-                                    testTag = "widget_scope_active"
-                                )
-                            }
-                            items(uiState.activeBooks, key = { it.book.id }) { bookWithBalance ->
-                                val scopeKey = AppPreferences.bookScope(bookWithBalance.book.id)
-                                WidgetScopeChip(
-                                    label = bookWithBalance.book.name,
-                                    icon = Icons.Rounded.AccountBalanceWallet,
-                                    selected = widgetBalanceScope == scopeKey,
-                                    onClick = { onSelectWidgetBalanceScope(scopeKey) },
-                                    testTag = "widget_scope_book_${bookWithBalance.book.id}"
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Interactive Tutorial & Feature Guide Card
-        item {
-            DashboardSectionCard(
-                title = tr("Panduan & Tutorial Fitur", "Feature Guide & Tutorials"),
-                subtitle = tr(
-                    "Kenali fungsi setiap tombol dan fitur KasFlo secara interaktif",
-                    "Explore every button and feature in KasFlo interactively"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_GUIDES)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionTileButton(
-                        icon = Icons.Rounded.Tune,
-                        title = tr("Tur Interaktif Pengaturan", "Interactive Settings Tour"),
-                        subtitle = tr(
-                            "Kenali bahasa, tema, widget, backup, & reset langsung di layar ini",
-                            "Explore language, themes, widget, backups, & reset right on this screen"
-                        ),
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = onStartSettingsSpotlight,
-                        testTag = "start_settings_spotlight_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                        title = tr("Tur Sorotan Dashboard", "Dashboard Spotlight Tour"),
-                        subtitle = tr(
-                            "Sorot langsung tombol & menu utama di layar Ringkasan",
-                            "Highlight key buttons & menus on the Overview screen"
-                        ),
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        onClick = onStartSpotlightTour,
-                        testTag = "start_spotlight_tour_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.Rounded.TouchApp,
-                        title = tr("Simulasi Interaktif Fitur", "Interactive Feature Sandbox"),
-                        subtitle = tr(
-                            "Coba simulasi multi-buku, catat cepat, analitik, & widget",
-                            "Try multi-book, quick add, analytics, & widget walkthrough"
-                        ),
-                        accentColor = flowColors.inflow,
-                        onClick = onOpenInteractiveGuide,
-                        testTag = "open_interactive_guide_button"
-                    )
-                }
-            }
-        }
-
-        // Export & Backup Card
-        item {
-            DashboardSectionCard(
-                title = tr("Ekspor & Backup Lokal", "Local Export & Backup"),
-                subtitle = tr(
-                    "${uiState.activeBooks.size + uiState.archivedBooks.size} buku kas • ${uiState.allCategories.size} kategori • ${uiState.totalTransactionCountAllBooks} transaksi",
-                    "${uiState.activeBooks.size + uiState.archivedBooks.size} cash books • ${uiState.allCategories.size} categories • ${uiState.totalTransactionCountAllBooks} transactions"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_BACKUP_EXPORT)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionTileButton(
-                        icon = Icons.Rounded.FileDownload,
-                        title = tr(
-                            "Ekspor CSV (Buku Aktif: ${uiState.activeBook?.name ?: "-"})",
-                            "Export CSV (Active Book: ${uiState.activeBook?.name ?: "-"})"
-                        ),
-                        subtitle = tr(
-                            "Siap dibuka di Excel atau Google Sheets",
-                            "Ready to open in Excel or Google Sheets"
-                        ),
-                        accentColor = flowColors.inflow,
-                        onClick = {
-                            csvActiveBookOnly = true
-                            csvExportLauncher.launch("kasflo_buku_${DateUtils.timestampFileSuffix()}.csv")
-                        },
-                        testTag = "export_csv_active_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.Rounded.Download,
-                        title = tr("Ekspor CSV (Semua Buku Kas)", "Export CSV (All Cash Books)"),
-                        subtitle = tr(
-                            "Gabungkan seluruh transaksi dalam 1 file CSV",
-                            "Combine all transactions into a single CSV file"
-                        ),
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = {
-                            csvActiveBookOnly = false
-                            csvExportLauncher.launch("kasflo_semua_${DateUtils.timestampFileSuffix()}.csv")
-                        },
-                        testTag = "export_csv_all_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.Rounded.Download,
-                        title = tr("Backup Penuh (JSON)", "Full Backup (JSON)"),
-                        subtitle = tr(
-                            "Simpan seluruh buku kas, kategori, anggaran, & transaksi",
-                            "Save all cash books, categories, budgets, & transactions"
-                        ),
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        onClick = {
-                            jsonBackupLauncher.launch("kasflo_backup_${DateUtils.timestampFileSuffix()}.json")
-                        },
-                        testTag = "export_json_backup_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.Rounded.TableChart,
-                        title = tr(
-                            "Restore / Impor dari Excel (.xlsx / .csv)",
-                            "Restore / Import from Excel (.xlsx / .csv)"
-                        ),
-                        subtitle = tr(
-                            "Baca file Excel atau CSV buatan Anda & tempatkan otomatis ke buku kas",
-                            "Read your Excel or CSV file & map automatically to cash books"
-                        ),
-                        accentColor = flowColors.inflow,
-                        onClick = {
-                            excelImportLauncher.launch(
-                                arrayOf(
-                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                    "text/csv",
-                                    "text/comma-separated-values",
-                                    "application/csv",
-                                    "application/vnd.ms-excel",
-                                    "*/*"
-                                )
-                            )
-                        },
-                        testTag = "restore_excel_button"
-                    )
-                    ActionTileButton(
-                        icon = Icons.Rounded.Restore,
-                        title = tr("Restore Data dari Backup JSON", "Restore from JSON Backup"),
-                        subtitle = tr(
-                            "Dengan validasi struktur & proteksi anti-rusak otomatis",
-                            "With schema validation & automatic corruption protection"
-                        ),
-                        accentColor = flowColors.warning,
-                        onClick = {
-                            jsonRestoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        },
-                        testTag = "restore_json_button"
-                    )
-                }
-            }
-        }
-
-        // In-App Update Pipeline Card
-        item {
-            DashboardSectionCard(
-                title = tr("Pembaruan Aplikasi (In-App)", "App Updates (In-App)"),
-                subtitle = tr(
-                    "Versi terpasang: v${BuildConfig.VERSION_NAME} • Cek otomatis aktif",
-                    "Installed version: v${BuildConfig.VERSION_NAME} • Auto-check enabled"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_UPDATES)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (availableRelease != null) {
-                        Surface(
-                            onClick = onCheckForUpdates,
-                            shape = RoundedCornerShape(14.dp),
-                            color = flowColors.inflowContainer.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, flowColors.inflow.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = flowColors.inflow,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tr(
-                                            "Pembaruan v${availableRelease.versionName} Tersedia!",
-                                            "Update v${availableRelease.versionName} Available!"
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = flowColors.inflow
-                                    )
-                                    Text(
-                                        text = tr(
-                                            "Ketuk untuk melihat Apa yang Baru & pasang langsung",
-                                            "Tap to see What's New & install directly"
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = flowColors.subtleText
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = tr(
-                            "Pembaruan dicek otomatis dari GitHub Releases (pradiptasatwika/Kas). File installer APK akan dihapus otomatis setelah pemasangan selesai.",
-                            "Updates are checked automatically from GitHub Releases (pradiptasatwika/Kas). The APK installer is automatically deleted after installation."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = flowColors.subtleText
-                    )
-
-                    Button(
-                        onClick = onCheckForUpdates,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("check_update_button")
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Cek Pembaruan Sekarang", "Check for Updates Now"))
-                    }
-                }
-            }
-        }
-
-        // User Feedback & Bug Report Card (100% Free, No Google Sign-In Required)
-        item {
-            DashboardSectionCard(
-                title = tr("Saran & Lapor Bug", "Feedback & Bug Report"),
-                subtitle = tr(
-                    "Bantu tingkatkan KasFlo • Gratis & tanpa login Google",
-                    "Help improve KasFlo • Free & no Google Sign-In required"
-                )
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FeedbackCategory.entries.forEach { cat ->
-                            val selected = feedbackCategory == cat
-                            val catAccent = if (cat == FeedbackCategory.BUG) flowColors.outflow else MaterialTheme.colorScheme.primary
-                            val catIcon = if (cat == FeedbackCategory.BUG) Icons.Rounded.BugReport else Icons.Rounded.Lightbulb
-                            val catLabel = if (cat == FeedbackCategory.BUG) {
-                                tr("Lapor Bug", "Report Bug")
-                            } else {
-                                tr("Saran Fitur", "Feature Idea")
-                            }
-                            Surface(
-                                onClick = { feedbackCategory = cat },
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) catAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) catAccent else flowColors.cardBorder
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("feedback_category_${cat.key}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Button(
+                                    onClick = onCheckForUpdates,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("check_update_button")
                                 ) {
-                                    Icon(
-                                        imageVector = catIcon,
-                                        contentDescription = null,
-                                        tint = if (selected) Color.White else catAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = catLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
+                                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(tr("Cek Pembaruan Sekarang", "Check for Updates Now"))
                                 }
                             }
                         }
                     }
 
-                    OutlinedTextField(
-                        value = feedbackTitle,
-                        onValueChange = { feedbackTitle = it.take(80) },
-                        label = { Text(tr("Topik / Judul singkat (opsional)", "Short title / topic (optional)")) },
-                        placeholder = {
-                            Text(
-                                if (feedbackCategory == FeedbackCategory.BUG) {
-                                    tr("Misal: Angka di widget belum berubah", "e.g., Widget balance didn't refresh")
-                                } else {
-                                    tr("Misal: Tambah fitur target tabungan", "e.g., Add savings goal tracker")
-                                }
+                    // 2. User Feedback & Bug Report Card (100% Free, No Google Sign-In Required)
+                    item(key = "feedback_card") {
+                        DashboardSectionCard(
+                            title = tr("Saran & Lapor Bug", "Feedback & Bug Report"),
+                            subtitle = tr(
+                                "Bantu tingkatkan KasFlo • Gratis & tanpa login Google",
+                                "Help improve KasFlo • Free & no Google Sign-In required"
                             )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("feedback_title_input")
-                    )
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FeedbackCategory.entries.forEach { cat ->
+                                        val selected = feedbackCategory == cat
+                                        val catAccent = if (cat == FeedbackCategory.BUG) flowColors.outflow else MaterialTheme.colorScheme.primary
+                                        val catIcon = if (cat == FeedbackCategory.BUG) Icons.Rounded.BugReport else Icons.Rounded.Lightbulb
+                                        val catLabel = if (cat == FeedbackCategory.BUG) {
+                                            tr("Lapor Bug", "Report Bug")
+                                        } else {
+                                            tr("Saran Fitur", "Feature Idea")
+                                        }
+                                        Surface(
+                                            onClick = { feedbackCategory = cat },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) catAccent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) catAccent else flowColors.cardBorder
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("feedback_category_${cat.key}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = catIcon,
+                                                    contentDescription = null,
+                                                    tint = if (selected) Color.White else catAccent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = catLabel,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
 
-                    OutlinedTextField(
-                        value = feedbackMessage,
-                        onValueChange = { feedbackMessage = it.take(1000) },
-                        label = {
-                            Text(
-                                if (feedbackCategory == FeedbackCategory.BUG) {
-                                    tr("Jelaskan kendala atau langkah kejadiannya", "Describe the issue or steps to reproduce")
-                                } else {
-                                    tr("Tulis saran perbaikan atau ide fitur Anda", "Write your suggestion or feature idea")
-                                }
-                            )
-                        },
-                        placeholder = { Text(tr("Tulis detail masukan Anda di sini...", "Write your feedback details here...")) },
-                        minLines = 3,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("feedback_message_input")
-                    )
+                                OutlinedTextField(
+                                    value = feedbackTitle,
+                                    onValueChange = { feedbackTitle = it.take(80) },
+                                    label = { Text(tr("Topik / Judul singkat (opsional)", "Short title / topic (optional)")) },
+                                    placeholder = {
+                                        Text(
+                                            if (feedbackCategory == FeedbackCategory.BUG) {
+                                                tr("Misal: Angka di widget belum berubah", "e.g., Widget balance didn't refresh")
+                                            } else {
+                                                tr("Misal: Tambah fitur target tabungan", "e.g., Add savings goal tracker")
+                                            }
+                                        )
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("feedback_title_input")
+                                )
+
+                                OutlinedTextField(
+                                    value = feedbackMessage,
+                                    onValueChange = { feedbackMessage = it.take(1000) },
+                                    label = {
+                                        Text(
+                                            if (feedbackCategory == FeedbackCategory.BUG) {
+                                                tr("Jelaskan kendala atau langkah kejadiannya", "Describe the issue or steps to reproduce")
+                                            } else {
+                                                tr("Tulis saran perbaikan atau ide fitur Anda", "Write your suggestion or feature idea")
+                                            }
+                                        )
+                                    },
+                                    placeholder = { Text(tr("Tulis detail masukan Anda di sini...", "Write your feedback details here...")) },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("feedback_message_input")
+                                )
 
                     Surface(
                         onClick = { includeDeviceInfo = !includeDeviceInfo },
@@ -1130,49 +1316,8 @@ fun SettingsDataScreen(
             }
         }
 
-        // Sample Data & Reset Card
-        item {
-            DashboardSectionCard(
-                title = tr("Data Contoh & Reset", "Sample Data & Reset"),
-                subtitle = tr(
-                    "Coba tampilan dashboard atau mulai dari buku kosong",
-                    "Explore dashboard with sample data or start with an empty book"
-                ),
-                modifier = Modifier.spotlightTarget(SpotlightTargetId.SETTINGS_FEEDBACK_RESET)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { showSampleConfirm = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("reload_sample_data_button")
-                    ) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Muat Ulang Data Contoh", "Reload Sample Data"))
-                    }
-                    OutlinedButton(
-                        onClick = { showClearConfirm = true },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, flowColors.outflow.copy(alpha = 0.5f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = flowColors.outflow),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("clear_all_data_button")
-                    ) {
-                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(tr("Hapus Semua Transaksi (Mulai Kosong)", "Clear All Transactions (Start Fresh)"))
-                    }
-                }
-            }
-        }
-
         // Offline Privacy Notice Card
-        item {
+        item(key = "privacy_notice_card") {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -1208,6 +1353,9 @@ fun SettingsDataScreen(
                     }
                 }
             }
+        }
+            }
+        }
         }
     }
 
@@ -1504,6 +1652,61 @@ fun SettingsDataScreen(
 }
 
 @Composable
+private fun CompactGridActionCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val flowColors = LocalFlowColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, flowColors.cardBorder),
+        modifier = modifier.testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentColor.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = flowColors.subtleText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActionTileButton(
     icon: ImageVector,
     title: String,
@@ -1515,7 +1718,7 @@ private fun ActionTileButton(
     val flowColors = LocalFlowColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, flowColors.cardBorder),
         modifier = Modifier
@@ -1525,13 +1728,13 @@ private fun ActionTileButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(accentColor.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1539,10 +1742,10 @@ private fun ActionTileButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,

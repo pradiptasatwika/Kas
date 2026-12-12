@@ -4,6 +4,19 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.10] - 2026-12-11
+
+### Diubah & Ditingkatkan
+- **Halaman Catat Cepat 1 Layar Tanpa Scroll**:
+  - Merapikan seluruh tata letak **Catat Cepat** agar tampil utuh dalam 1 halaman tanpa perlu scroll (pilihan *Uang Keluar/Masuk*, nominal & kalkulator cepat, daftar kategori **2 baris geser horizontal** dengan tombol **+ Baru** & **Edit** di baris judul, tanggal/buku/struk ringkas, catatan singkat, dan tombol Simpan).
+- **Pengelompokan Pengaturan & Data Berdasarkan Fungsi**:
+  - Membagi layar **Pengaturan & Data** ke dalam 4 tab fungsional di bagian atas (**Tampilan**, **Data**, **Widget & Tur**, dan **Aplikasi**) dengan grid aksi 2 kolom untuk Ekspor CSV, Backup JSON, dan Impor Excel agar seluruh pengaturan cepat diakses tanpa scroll panjang.
+  - Menyelaraskan **Tur Interaktif Pengaturan** agar otomatis berpindah tab saat menyorot tiap fitur.
+
+### Diperbaiki
+- **Penempatan Kartu Tur Sorotan (Spotlight)**:
+  - Memperbaiki posisi kartu tooltip *Spotlight* serta menambahkan area gulir internal untuk deskripsi panjang agar tombol **Kembali**, **Lanjut**, dan **Selesai** tidak pernah terpotong oleh batas layar atau *navigation bar*.
+
 ## [1.9] - 2026-12-11
 
 ### Ditambahkan

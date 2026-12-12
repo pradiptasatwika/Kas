@@ -12,14 +12,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -60,7 +60,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -80,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -93,6 +93,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.BookEntity
@@ -102,7 +103,6 @@ import com.example.data.local.TransactionEntity
 import com.example.data.ocr.ScannedTransactionPrefill
 import com.example.ui.components.CategoryVisuals
 import com.example.ui.components.InteractiveSpotlightOverlay
-import com.example.ui.components.LocalSpotlightRegistry
 import com.example.ui.components.ProvideSpotlightRegistry
 import com.example.ui.components.SpotlightStep
 import com.example.ui.components.SpotlightTargetId
@@ -118,7 +118,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickAddTransactionSheet(
     activeBooks: List<BookEntity>,
@@ -204,6 +204,8 @@ fun QuickAddTransactionSheet(
     var autoTriggeredInputTutorial by remember { mutableStateOf(false) }
     var scrollContentCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var scrollViewportHeightPx by remember { mutableIntStateOf(0) }
+    val categoryScrollState = rememberScrollState()
+    val categoryChipLeftPositions = remember { mutableMapOf<Long, Float>() }
 
     val finishInputTutorial: () -> Unit = {
         showInputTutorial = false
@@ -228,6 +230,14 @@ fun QuickAddTransactionSheet(
     LaunchedEffect(flowType, visibleCategories) {
         if (visibleCategories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = visibleCategories.firstOrNull()?.id ?: 0L
+        }
+    }
+
+    LaunchedEffect(selectedCategoryId, visibleCategories.size) {
+        val targetX = categoryChipLeftPositions[selectedCategoryId]
+        if (targetX != null) {
+            val desiredX = (targetX - 48f).toInt().coerceIn(0, categoryScrollState.maxValue)
+            categoryScrollState.animateScrollTo(desiredX)
         }
     }
 
@@ -334,8 +344,8 @@ fun QuickAddTransactionSheet(
                 targetId = SpotlightTargetId.INPUT_CATEGORY_PICKER,
                 title = tr("Pilih, Edit & Tambah Kategori", "Select, Edit & Add Category"),
                 description = tr(
-                    "Pilih kategori yang sesuai, tekan 'Edit' untuk mengubah nama/ikon/anggaran, atau tap 'Kategori Baru' untuk membuat kategori kustom.",
-                    "Pick a category, tap 'Edit' to update name/icon/budget, or tap 'New Category' to create your own."
+                    "Geser daftar 2 baris ini untuk memilih kategori, tekan 'Edit' untuk mengubah nama/ikon/anggaran, atau tap '+ Baru' untuk kategori kustom.",
+                    "Swipe this 2-row strip to pick a category, tap 'Edit' to update name/icon/budget, or tap '+ New' for a custom one."
                 ),
                 actionHint = tr("Kategori kustom juga otomatis dipakai saat Scan Nota", "Custom categories are also matched by Receipt Scan"),
                 icon = Icons.Rounded.Category,
@@ -441,7 +451,7 @@ fun QuickAddTransactionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -472,7 +482,7 @@ fun QuickAddTransactionSheet(
                                 .testTag("quick_add_scan_receipt_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -515,7 +525,7 @@ fun QuickAddTransactionSheet(
                 }
             }
 
-            // Scrollable Form Body (shrinks gracefully when soft keyboard opens while keeping Save button visible)
+            // Compact 1-Page Form Body (scrolls automatically only when soft keyboard opens or on tiny screens)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -523,18 +533,18 @@ fun QuickAddTransactionSheet(
                     .onSizeChanged { scrollViewportHeightPx = it.height }
                     .verticalScroll(formScrollState)
                     .onGloballyPositioned { scrollContentCoords = it }
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 6.dp, bottom = 14.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 2.dp, bottom = 10.dp)
             ) {
             // Step 1: IN / OUT toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .spotlightTarget(SpotlightTargetId.INPUT_FLOW_TOGGLE)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 FlowTogglePill(
                     label = tr("Uang Keluar (OUT)", "Expense (OUT)"),
@@ -558,18 +568,18 @@ fun QuickAddTransactionSheet(
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Step 2: Calculator-Enabled Amount Input + Operator Bar + Quick Shortcuts
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .spotlightTarget(SpotlightTargetId.INPUT_AMOUNT_CALC),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = accentColor.copy(alpha = 0.08f),
                 border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -613,47 +623,71 @@ fun QuickAddTransactionSheet(
                             )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = amountInput,
-                        onValueChange = { raw ->
-                            amountInput = AmountExpressionEvaluator.sanitizeInput(raw)
-                        },
-                        placeholder = {
-                            Text(
-                                text = tr("0 atau 25000+20000", "0 or 25000+20000"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = flowColors.subtleText.copy(alpha = 0.5f)
-                            )
-                        },
-                        prefix = {
+                    Spacer(Modifier.height(5.dp))
+                    val amountFieldStyle = MoneyDisplayStyle.copy(
+                        fontSize = 24.sp,
+                        lineHeight = 28.sp,
+                        color = accentColor
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
                                 text = "${FormatUtils.currencySymbol(currency)} ",
-                                style = MoneyDisplayStyle,
-                                color = accentColor
+                                style = amountFieldStyle
                             )
-                        },
-                        textStyle = MoneyDisplayStyle.copy(color = accentColor),
-                        visualTransformation = amountVisualTransformation,
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Phone,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
-                                    amountInput = resolvedAmount.toString()
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (amountInput.isEmpty()) {
+                                    Text(
+                                        text = tr("0 atau 25000+20000", "0 or 25000+20000"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = flowColors.subtleText.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
+                                BasicTextField(
+                                    value = amountInput,
+                                    onValueChange = { raw ->
+                                        amountInput = AmountExpressionEvaluator.sanitizeInput(raw)
+                                    },
+                                    textStyle = amountFieldStyle,
+                                    cursorBrush = SolidColor(accentColor),
+                                    visualTransformation = amountVisualTransformation,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Phone,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (evaluatedAmount.isExpression && evaluatedAmount.isValid) {
+                                                amountInput = resolvedAmount.toString()
+                                            }
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("quick_add_amount_input")
+                                )
                             }
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("quick_add_amount_input")
-                    )
+                        }
+                    }
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
 
                     // Inline 1-tap Calculator Operator Bar
                     Row(
@@ -679,7 +713,7 @@ fun QuickAddTransactionSheet(
                                     .testTag("calc_op_$opChar")
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    modifier = Modifier.padding(vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -709,7 +743,7 @@ fun QuickAddTransactionSheet(
                                 .testTag("calc_op_equals")
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
+                                modifier = Modifier.padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -734,7 +768,7 @@ fun QuickAddTransactionSheet(
                                 .testTag("calc_op_clear")
                         ) {
                             Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
+                                modifier = Modifier.padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -747,20 +781,20 @@ fun QuickAddTransactionSheet(
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(7.dp))
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         quickAmounts.forEach { (delta, label) ->
                             Surface(
                                 onClick = {
                                     amountInput = AmountExpressionEvaluator.appendQuickDelta(amountInput, delta)
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, flowColors.cardBorder),
                                 modifier = Modifier.testTag("quick_amount_$delta")
@@ -770,7 +804,7 @@ fun QuickAddTransactionSheet(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -778,9 +812,9 @@ fun QuickAddTransactionSheet(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Step 3: Visual Category Picker (Editable Inline!)
+            // Step 3: Compact 2-Row Horizontal Category Picker (Editable Inline!)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -791,184 +825,211 @@ fun QuickAddTransactionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tr("Pilih Kategori", "Select Category"),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (isEditingCategories) {
                         Text(
                             text = tr(
-                                "Ketuk kategori untuk ubah nama, ikon, warna, atau hapus",
-                                "Tap a category to edit its name, icon, color, or delete it"
+                                "Ketuk kategori untuk ubah atau hapus",
+                                "Tap a category to edit or delete"
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Surface(
-                    onClick = { isEditingCategories = !isEditingCategories },
-                    shape = RoundedCornerShape(50),
-                    color = if (isEditingCategories) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                    },
-                    modifier = Modifier.testTag("quick_add_toggle_edit_categories")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isEditingCategories) Icons.Rounded.Check else Icons.Rounded.Edit,
-                            contentDescription = if (isEditingCategories) {
-                                tr("Selesai ubah kategori", "Done editing categories")
-                            } else {
-                                tr("Ubah daftar kategori", "Edit category list")
-                            },
-                            tint = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (isEditingCategories) tr("Selesai", "Done") else tr("Edit", "Edit"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                visibleCategories.forEach { cat ->
-                    val isSelected = cat.id == selectedCategoryId
-                    val catColor = CategoryVisuals.parseColor(cat.color)
                     Surface(
-                        onClick = {
-                            if (isEditingCategories) {
-                                editingCategoryTarget = cat
-                            } else {
-                                selectedCategoryId = cat.id
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (isSelected && !isEditingCategories) {
-                            catColor.copy(alpha = 0.16f)
-                        } else if (isEditingCategories) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        },
-                        border = BorderStroke(
-                            width = if (isSelected || isEditingCategories) 1.5.dp else 1.dp,
-                            color = if (isEditingCategories) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                            } else if (isSelected) {
-                                catColor
-                            } else {
-                                flowColors.cardBorder
-                            }
-                        ),
-                        modifier = Modifier.testTag("category_chip_${cat.id}")
+                        onClick = { showAddCategoryDialog = true },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                        modifier = Modifier.testTag("quick_add_new_category_chip")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(catColor.copy(alpha = if (isSelected) 0.25f else 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = CategoryVisuals.iconForKey(cat.icon),
-                                    contentDescription = cat.name,
-                                    tint = catColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = cat.name,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected && !isEditingCategories) catColor else MaterialTheme.colorScheme.onSurface
-                            )
-                            if (isEditingCategories || isSelected) {
-                                Spacer(Modifier.width(5.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isEditingCategories) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                            else catColor.copy(alpha = 0.16f)
-                                        )
-                                        .clickable { editingCategoryTarget = cat }
-                                        .testTag("quick_edit_category_${cat.id}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Edit,
-                                        contentDescription = tr("Ubah ${cat.name}", "Edit ${cat.name}"),
-                                        tint = if (isEditingCategories) MaterialTheme.colorScheme.primary else catColor,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Inline "+ Baru" chip to add a custom category immediately
-                Surface(
-                    onClick = { showAddCategoryDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                    modifier = Modifier.testTag("quick_add_new_category_chip")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = tr("Tambah kategori baru", "Add new category"),
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = tr("Baru", "New"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = tr("Kategori Baru", "New Category"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    }
+
+                    Surface(
+                        onClick = { isEditingCategories = !isEditingCategories },
+                        shape = RoundedCornerShape(50),
+                        color = if (isEditingCategories) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        },
+                        modifier = Modifier.testTag("quick_add_toggle_edit_categories")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isEditingCategories) Icons.Rounded.Check else Icons.Rounded.Edit,
+                                contentDescription = if (isEditingCategories) {
+                                    tr("Selesai ubah kategori", "Done editing categories")
+                                } else {
+                                    tr("Ubah daftar kategori", "Edit category list")
+                                },
+                                tint = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = if (isEditingCategories) tr("Selesai", "Done") else tr("Edit", "Edit"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isEditingCategories) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
+
+            Spacer(Modifier.height(8.dp))
+
+            val topRowCategories = remember(visibleCategories) {
+                visibleCategories.filterIndexed { index, _ -> index % 2 == 0 }
+            }
+            val bottomRowCategories = remember(visibleCategories) {
+                visibleCategories.filterIndexed { index, _ -> index % 2 == 1 }
+            }
+            val categoryRowModifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(categoryScrollState)
+
+            Column(
+                modifier = categoryRowModifier,
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                listOf(topRowCategories, bottomRowCategories)
+                    .filter { it.isNotEmpty() }
+                    .forEach { rowCategories ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            rowCategories.forEach { cat ->
+                                val isSelected = cat.id == selectedCategoryId
+                                val catColor = CategoryVisuals.parseColor(cat.color)
+                                Surface(
+                                    onClick = {
+                                        if (isEditingCategories) {
+                                            editingCategoryTarget = cat
+                                        } else {
+                                            selectedCategoryId = cat.id
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected && !isEditingCategories) {
+                                        catColor.copy(alpha = 0.16f)
+                                    } else if (isEditingCategories) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSelected || isEditingCategories) 1.5.dp else 1.dp,
+                                        color = if (isEditingCategories) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                        } else if (isSelected) {
+                                            catColor
+                                        } else {
+                                            flowColors.cardBorder
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .onGloballyPositioned { coords ->
+                                            val parent = scrollContentCoords
+                                            if (coords.isAttached && parent != null && parent.isAttached) {
+                                                // Track chip X within scrollable strip via categoryScrollState offset + screen X relative to sheet
+                                                categoryChipLeftPositions[cat.id] =
+                                                    parent.localPositionOf(coords, Offset.Zero).x + categoryScrollState.value
+                                            }
+                                        }
+                                        .testTag("category_chip_${cat.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(catColor.copy(alpha = if (isSelected) 0.25f else 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = CategoryVisuals.iconForKey(cat.icon),
+                                                contentDescription = cat.name,
+                                                tint = catColor,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = cat.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected && !isEditingCategories) catColor else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                        if (isEditingCategories || isSelected) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isEditingCategories) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                                        else catColor.copy(alpha = 0.16f)
+                                                    )
+                                                    .clickable { editingCategoryTarget = cat }
+                                                    .testTag("quick_edit_category_${cat.id}"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Edit,
+                                                    contentDescription = tr("Ubah ${cat.name}", "Edit ${cat.name}"),
+                                                    tint = if (isEditingCategories) MaterialTheme.colorScheme.primary else catColor,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Date, Book, and Receipt quick chips
             Row(
@@ -976,26 +1037,26 @@ fun QuickAddTransactionSheet(
                     .fillMaxWidth()
                     .spotlightTarget(SpotlightTargetId.INPUT_META_CHIPS)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Surface(
                     onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     border = BorderStroke(1.dp, flowColors.cardBorder),
                     modifier = Modifier.testTag("quick_add_date_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CalendarToday,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = if (txDate == DateUtils.todayIso()) tr("Hari Ini", "Today") else DateUtils.formatShortDate(txDate),
                             style = MaterialTheme.typography.labelMedium,
@@ -1007,22 +1068,22 @@ fun QuickAddTransactionSheet(
                 Box {
                     Surface(
                         onClick = { showBookMenu = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(11.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, flowColors.cardBorder),
                         modifier = Modifier.testTag("quick_add_book_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AccountBalanceWallet,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
                             Text(
                                 text = selectedBook?.name ?: tr("Buku Kas", "Cash Book"),
                                 style = MaterialTheme.typography.labelMedium,
@@ -1052,7 +1113,7 @@ fun QuickAddTransactionSheet(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = if (attachmentPath != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                     border = BorderStroke(
@@ -1062,16 +1123,16 @@ fun QuickAddTransactionSheet(
                     modifier = Modifier.testTag("quick_add_receipt_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AddPhotoAlternate,
                             contentDescription = stringResource(R.string.cd_attach_receipt),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = when {
                                 isImportingReceipt -> tr("Menyimpan...", "Saving...")
@@ -1088,54 +1149,107 @@ fun QuickAddTransactionSheet(
             if (!attachmentPath.isNullOrBlank()) {
                 val previewFile = remember(attachmentPath) { File(attachmentPath!!) }
                 if (previewFile.exists()) {
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                    Spacer(Modifier.height(7.dp))
+                    Surface(
+                        shape = RoundedCornerShape(11.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        AsyncImage(
-                            model = previewFile,
-                            contentDescription = stringResource(R.string.cd_receipt_preview),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        IconButton(
-                            onClick = { attachmentPath = null },
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.6f))
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_remove_receipt),
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
+                            AsyncImage(
+                                model = previewFile,
+                                contentDescription = stringResource(R.string.cd_receipt_preview),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(7.dp))
                             )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = tr("Struk terlampir", "Receipt attached"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { attachmentPath = null },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cd_remove_receipt),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Optional short note
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text(tr("Catatan singkat (opsional)", "Short note (optional)")) },
-                placeholder = { Text(tr("Misal: Kopi susu, Gaji bulanan, Token listrik", "e.g., Iced coffee, Monthly salary, Electricity")) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            // Optional compact short note
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                border = BorderStroke(1.dp, flowColors.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .spotlightTarget(SpotlightTargetId.INPUT_NOTE_FIELD)
-                    .testTag("quick_add_note_input")
-            )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 42.dp)
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EventNote,
+                        contentDescription = null,
+                        tint = flowColors.subtleText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (note.isEmpty()) {
+                            Text(
+                                text = tr("Catatan singkat (opsional) — misal: Kopi susu", "Short note (optional) — e.g., Iced coffee"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = flowColors.subtleText.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(accentColor),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("quick_add_note_input")
+                        )
+                    }
+                }
+            }
             }
 
             // Step 4: Sticky Save Footer (always stays visible right above soft keyboard!)
@@ -1182,11 +1296,11 @@ fun QuickAddTransactionSheet(
                             containerColor = accentColor,
                             contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                             .spotlightTarget(SpotlightTargetId.INPUT_SAVE_BUTTON)
                             .testTag("save_transaction_button")
                     ) {
@@ -1344,10 +1458,10 @@ private fun FlowTogglePill(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(bgColor)
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = 9.dp, horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1355,7 +1469,7 @@ private fun FlowTogglePill(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(

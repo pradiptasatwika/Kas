@@ -1,8 +1,8 @@
-## Apa yang Baru di KasFlo v1.9
+## Apa yang Baru di KasFlo v1.10
 
-Pembaruan **KasFlo v1.9** menghadirkan **Tutorial Interaktif** langsung di layar Input & Pengaturan, pengenalan **detail nota & struk** yang jauh lebih lengkap untuk berbagai toko, serta build yang lebih cepat!
+Pembaruan **KasFlo v1.10** menghadirkan tampilan **Catat Cepat 1 halaman tanpa scroll**, **Pengaturan terkelompok** berdasarkan fungsi, serta perbaikan tampilan **Tur Interaktif**!
 
 ### Sorotan Pembaruan
-- **Tutorial Interaktif di Input & Pengaturan**: Kini tersedia tur sorotan interaktif lengkap dengan tombol coba langsung di form **Catat Cepat** dan layar **Pengaturan / Data** (dapat diputar ulang kapan saja lewat ikon **`(?)`**), serta mendukung bahasa Indonesia & English.
-- **Pembacaan Nota & Detail Struk Lebih Pintar**: Kini otomatis mengekstrak **nama toko**, **alamat**, **nomor telepon**, **nomor resi/struk**, **kasir**, beserta **qty, harga satuan, subtotal, dan total bayar** secara akurat di berbagai format nota minimarket, resto, hingga toko retail.
-- **Build Lebih Cepat & Gradle Terbaru**: Diperbarui ke **Gradle 9.9.4** dengan optimasi cache build agar pembaruan rilis berjalan lebih gesit.
+- **Catat Cepat Muat dalam 1 Layar**: Seluruh form mulai dari Uang Keluar/Masuk, kalkulator nominal, daftar kategori 2 baris geser horizontal (**+ Baru** & **Edit**), tanggal/buku/struk, catatan, hingga tombol Simpan kini langsung terlihat tanpa perlu scroll ke bawah.
+- **Pengaturan Lebih Rapi & Cepat Diakses**: Menu **Pengaturan & Data** kini terbagi menjadi 4 kelompok (**Tampilan**, **Data**, **Widget & Tur**, dan **Aplikasi**) lengkap dengan grid 2 kolom untuk Ekspor CSV, Backup JSON, dan Impor Excel.
+- **Perbaikan Kartu Tur Sorotan**: Posisi dialog panduan interaktif kini selalu presisi sehingga tombol **Kembali**, **Lanjut**, dan **Selesai** tidak lagi terpotong di layar.

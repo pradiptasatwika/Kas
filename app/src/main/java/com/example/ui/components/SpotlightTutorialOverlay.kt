@@ -26,14 +26,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -91,13 +95,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalFlowColors
 import com.example.ui.theme.tr
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object SpotlightTargetId {
     // Dashboard & Navigation targets
@@ -336,14 +343,14 @@ fun rememberSettingsSpotlightSteps(
         "KasFlo mengecek rilis terbaru otomatis dan mengunduh pembaruan di dalam aplikasi, lalu menghapus installer sementara setelah selesai.",
         "KasFlo checks for new releases automatically, installs updates in-app, and cleans up temporary APK files afterward."
     )
-    val updateHint = tr("Cek versi terbaru kapan pun secara manual di sini", "Check for the latest version manually anytime here")
+    val updateHint = tr("Tur Pengaturan selesai — atur KasFlo sesuai gaya Anda!", "Settings tour complete — tailor KasFlo your way!")
 
     val resetTitle = tr("Data Contoh & Mulai dari Nol", "Sample Data & Start Fresh")
     val resetDesc = tr(
         "Gunakan 'Muat Ulang Data Contoh' untuk latihan, atau pilih 'Hapus Semua Transaksi' saat siap mencatat keuangan pribadi dari nol.",
         "Use 'Reload Sample Data' to explore, or 'Clear All Transactions' when ready to track your own finances from zero."
     )
-    val resetHint = tr("Tur Pengaturan selesai — atur KasFlo sesuai gaya Anda!", "Settings tour complete — tailor KasFlo your way!")
+    val resetHint = tr("Selalu buat Backup JSON dulu sebelum mengosongkan data", "Always create a JSON Backup first before clearing data")
 
     return remember(langTitle, langTry, themeTry, guideTry) {
         listOf(
@@ -370,6 +377,24 @@ fun rememberSettingsSpotlightSteps(
                 onInteractiveAction = onCycleThemeMode
             ),
             SpotlightStep(
+                targetId = SpotlightTargetId.SETTINGS_BACKUP_EXPORT,
+                title = backupTitle,
+                description = backupDesc,
+                actionHint = backupHint,
+                icon = Icons.Rounded.FileDownload,
+                cornerRadiusDp = 22f,
+                extraPaddingDp = 6f
+            ),
+            SpotlightStep(
+                targetId = SpotlightTargetId.SETTINGS_FEEDBACK_RESET,
+                title = resetTitle,
+                description = resetDesc,
+                actionHint = resetHint,
+                icon = Icons.Rounded.RestartAlt,
+                cornerRadiusDp = 22f,
+                extraPaddingDp = 6f
+            ),
+            SpotlightStep(
                 targetId = SpotlightTargetId.SETTINGS_WIDGET,
                 title = widgetTitle,
                 description = widgetDesc,
@@ -390,29 +415,11 @@ fun rememberSettingsSpotlightSteps(
                 onInteractiveAction = onOpenSandboxGuide
             ),
             SpotlightStep(
-                targetId = SpotlightTargetId.SETTINGS_BACKUP_EXPORT,
-                title = backupTitle,
-                description = backupDesc,
-                actionHint = backupHint,
-                icon = Icons.Rounded.FileDownload,
-                cornerRadiusDp = 22f,
-                extraPaddingDp = 6f
-            ),
-            SpotlightStep(
                 targetId = SpotlightTargetId.SETTINGS_UPDATES,
                 title = updateTitle,
                 description = updateDesc,
                 actionHint = updateHint,
                 icon = Icons.Rounded.SystemUpdate,
-                cornerRadiusDp = 22f,
-                extraPaddingDp = 6f
-            ),
-            SpotlightStep(
-                targetId = SpotlightTargetId.SETTINGS_FEEDBACK_RESET,
-                title = resetTitle,
-                description = resetDesc,
-                actionHint = resetHint,
-                icon = Icons.Rounded.RestartAlt,
                 cornerRadiusDp = 22f,
                 extraPaddingDp = 6f
             )
@@ -569,16 +576,11 @@ fun InteractiveSpotlightOverlay(
             }
         }
 
-        // Smart placement: place tooltip card below target if target is in upper half, else above target
-        val targetCenterY = (targetTop + targetBottom) / 2f
-        val placeTooltipAtBottom = !hasTarget || targetCenterY < screenHeightPx * 0.48f
+        // Smart placement: measure available room above/below target and clamp offset cleanly so action buttons are NEVER clipped
+        var innerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var tooltipHeightPx by remember { mutableIntStateOf(0) }
 
-        val overlayMaxHeight = maxHeight
-        val topGapDp = with(density) { (animBottom + 14.dp.toPx()).toDp() }
-        val bottomGapDp = with(density) { ((screenHeightPx - animTop) + 14.dp.toPx()).toDp() }
-        val maxTooltipMargin = (overlayMaxHeight - 300.dp).coerceAtLeast(12.dp)
-
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
@@ -587,28 +589,57 @@ fun InteractiveSpotlightOverlay(
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     } else {
-                        Modifier
+                        Modifier.navigationBarsPadding()
                     }
                 )
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = if (placeTooltipAtBottom) Alignment.TopCenter else Alignment.BottomCenter
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .onGloballyPositioned { innerCoords = it },
+            contentAlignment = Alignment.TopCenter
         ) {
-            val cardModifier = if (placeTooltipAtBottom) {
-                val safeTop = topGapDp.coerceIn(8.dp, maxTooltipMargin)
-                Modifier
-                    .padding(top = safeTop)
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
+            val containerHeightPx = with(density) { maxHeight.toPx() }
+            val gapPx = with(density) { 12.dp.toPx() }
+
+            val innerOffsetInOverlayY = if (
+                overlayCoords != null &&
+                innerCoords != null &&
+                overlayCoords!!.isAttached &&
+                innerCoords!!.isAttached
+            ) {
+                runCatching { overlayCoords!!.localPositionOf(innerCoords!!, Offset.Zero).y }
+                    .getOrDefault(0f)
             } else {
-                val safeBottom = bottomGapDp.coerceIn(8.dp, maxTooltipMargin)
-                Modifier
-                    .padding(bottom = safeBottom)
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
+                0f
             }
 
+            val targetTopLocal = animTop - innerOffsetInOverlayY
+            val targetBottomLocal = animBottom - innerOffsetInOverlayY
+            val spaceAbove = targetTopLocal - gapPx
+            val spaceBelow = (containerHeightPx - targetBottomLocal) - gapPx
+
+            val desiredOffsetY = if (!hasTarget) {
+                (containerHeightPx - tooltipHeightPx) * 0.5f
+            } else if (tooltipHeightPx > 0 && spaceBelow >= tooltipHeightPx) {
+                targetBottomLocal + gapPx
+            } else if (tooltipHeightPx > 0 && spaceAbove >= tooltipHeightPx) {
+                targetTopLocal - gapPx - tooltipHeightPx
+            } else if (spaceBelow >= spaceAbove) {
+                containerHeightPx - tooltipHeightPx
+            } else {
+                0f
+            }
+
+            val clampedOffsetY = desiredOffsetY
+                .coerceIn(0f, (containerHeightPx - tooltipHeightPx).coerceAtLeast(0f))
+                .roundToInt()
+
             Surface(
-                modifier = cardModifier.testTag("${testTagPrefix}_tooltip_card"),
+                modifier = Modifier
+                    .offset { IntOffset(0, clampedOffsetY) }
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .onSizeChanged { tooltipHeightPx = it.height }
+                    .testTag("${testTagPrefix}_tooltip_card"),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.5.dp, highlightAccent.copy(alpha = 0.65f)),
@@ -618,7 +649,7 @@ fun InteractiveSpotlightOverlay(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Top Row: Step pill + Skip
+                    // Top Row: Step pill + Skip (always visible)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -692,80 +723,85 @@ fun InteractiveSpotlightOverlay(
                         }
                     }
 
-                    // Animated Title & Description + Optional Interactive Try Action
-                    AnimatedContent(
-                        targetState = step,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                        label = "${testTagPrefix}StepCopy"
-                    ) { currentStep ->
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = currentStep.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = currentStep.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = flowColors.subtleText
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TouchApp,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
+                    // Middle Body: scrollable fallback on tiny heights so footer buttons never clip
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        AnimatedContent(
+                            targetState = step,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                            label = "${testTagPrefix}StepCopy"
+                        ) { currentStep ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = currentStep.actionHint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                    text = currentStep.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-                            }
-
-                            if (!currentStep.interactiveActionLabel.isNullOrBlank() && currentStep.onInteractiveAction != null) {
-                                OutlinedButton(
-                                    onClick = currentStep.onInteractiveAction,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, highlightAccent.copy(alpha = 0.7f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        containerColor = highlightAccent.copy(alpha = 0.1f),
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                Text(
+                                    text = currentStep.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = flowColors.subtleText
+                                )
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("${testTagPrefix}_try_action_button")
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
+                                        imageVector = Icons.Rounded.TouchApp,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = currentStep.interactiveActionLabel,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold
+                                        text = currentStep.actionHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
                                     )
+                                }
+
+                                if (!currentStep.interactiveActionLabel.isNullOrBlank() && currentStep.onInteractiveAction != null) {
+                                    OutlinedButton(
+                                        onClick = currentStep.onInteractiveAction,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, highlightAccent.copy(alpha = 0.7f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = highlightAccent.copy(alpha = 0.1f),
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("${testTagPrefix}_try_action_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = currentStep.interactiveActionLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(2.dp))
-
-                    // Action Buttons Row
+                    // Pinned Action Buttons Row (always visible!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
