@@ -1,8 +1,8 @@
-## Apa yang Baru di KasFlo v1.8
+## Apa yang Baru di KasFlo v1.9
 
-Pembaruan **KasFlo v1.8** membuat fitur **Scan Nota & Tulisan (100% Offline)** jauh lebih cepat, otomatis, dan akurat dalam mengelompokkan jenis barang belanjaan Anda!
+Pembaruan **KasFlo v1.9** menghadirkan **Tutorial Interaktif** langsung di layar Input & Pengaturan, pengenalan **detail nota & struk** yang jauh lebih lengkap untuk berbagai toko, serta build yang lebih cepat!
 
 ### Sorotan Pembaruan
-- **Deteksi Nota & Jepret Otomatis (Auto-Capture)**: Arahkan kamera ke struk atau catatan—bingkai pemindai otomatis mendeteksi teks, memantau kestabilan tangan, lalu menjepret sendiri dengan indikator warna, bilah progres, dan getar halus (tersedia juga tombol **Auto / Manual**).
-- **Makanan vs Minuman Terpisah + 4 Kategori Baru**: Kini hadir kategori terpisah **Makanan** dan **Minuman**, ditambah **Pakaian & Fashion**, **Pendidikan & Buku**, **Elektronik & Hobi**, dan **Perawatan Diri** beserta ikon khusus—ditambahkan otomatis tanpa mengganggu data atau kategori lama Anda.
-- **Penerjemah Singkatan Struk Kasir & Kategori Kustom**: Mengenali kode pendek struk kasir minimarket dan resto secara otomatis per item sekaligus tetap cocok dengan kategori kustom buatan Anda sendiri.
+- **Tutorial Interaktif di Input & Pengaturan**: Kini tersedia tur sorotan interaktif lengkap dengan tombol coba langsung di form **Catat Cepat** dan layar **Pengaturan / Data** (dapat diputar ulang kapan saja lewat ikon **`(?)`**), serta mendukung bahasa Indonesia & English.
+- **Pembacaan Nota & Detail Struk Lebih Pintar**: Kini otomatis mengekstrak **nama toko**, **alamat**, **nomor telepon**, **nomor resi/struk**, **kasir**, beserta **qty, harga satuan, subtotal, dan total bayar** secara akurat di berbagai format nota minimarket, resto, hingga toko retail.
+- **Build Lebih Cepat & Gradle Terbaru**: Diperbarui ke **Gradle 9.9.4** dengan optimasi cache build agar pembaruan rilis berjalan lebih gesit.

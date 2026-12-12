@@ -4,6 +4,21 @@ Semua perubahan penting pada aplikasi **KasFlo** dicatat pada file ini.
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi mengikuti [Semantic Versioning](https://semver.org/).
 
+## [1.9] - 2026-12-11
+
+### Ditambahkan
+- **Tutorial Interaktif di Layar Input (Catat Cepat) & Pengaturan (Data)**:
+  - **Tur Sorotan Form Input**: otomatis muncul pada penggunaan pertama Catat Cepat dan dapat diputar ulang lewat ikon **`(?)`** di header, lengkap dengan auto-scroll ke setiap elemen (*Scan Nota*, *Uang Keluar/Masuk*, *Kalkulator Belanja*, *Kategori & Edit*, *Tanggal/Buku/Struk*, *Catatan*, hingga *Simpan*) serta tombol coba langsung (*Coba Ubah Tipe*, *Coba Hitung*, *Coba Ganti Kategori*, *Buka Scanner*).
+  - **Tur Sorotan Pengaturan & Data**: otomatis berjalan saat kunjungan pertama ke tab Pengaturan/Data (dan dapat dibuka ulang dari ikon **`(?)`** atau kartu **Panduan & Tutorial Fitur**), otomatis menggulir daftar ke setiap kartu (*Bahasa*, *Tema & Tipografi*, *Widget*, *Panduan*, *Ekspor/Backup/Excel*, *Pembaruan In-App*, *Reset Data*) beserta pratinjau langsung ganti bahasa/tema.
+  - **Panduan Simulasi Dwibahasa (`ID / EN`)**: seluruh tur sorotan dan simulasi fitur kini mendukung bahasa Indonesia & English secara otomatis.
+
+### Diperbaiki
+- **Ekstraksi Nota & Rincian Struk Lebih Lengkap di Beragam Format Toko**:
+  - Peningkatan parser struk offline agar akurat mengenali **nama toko/merchant**, **alamat**, **nomor telepon**, **nomor resi / faktur / kode kasir**, **jumlah (qty)**, **harga satuan**, **subtotal**, **diskon/pajak**, dan **total bayar** pada beragam tata letak struk (struk thermal kasir *Kasir Pintar*, minimarket, toko pakaian/retail, hingga resi ekspedisi).
+  - Pemisahan baris nomor resi/NPWP/telepon agar tidak terbaca sebagai nominal barang, serta dukungan baris produk multi-kolom.
+- **Percepatan Build GitHub Actions & Pembaruan Gradle 9.9.4**:
+  - Memperbarui Gradle Wrapper ke **Gradle 9.9.4** serta menambahkan caching Android SDK 36.1 & runtime Robolectric di workflow rilis agar waktu build CI jauh lebih cepat dan bebas peringatan Gradle usang.
+
 ## [1.8] - 2026-12-11
 
 ### Ditambahkan
